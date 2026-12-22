@@ -1,4 +1,5 @@
 mod app;
+mod cadence;
 mod gauge;
 mod geometry;
 mod login_item;

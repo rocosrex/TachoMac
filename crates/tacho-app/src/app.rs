@@ -16,9 +16,10 @@ use objc2_app_kit::{
 use objc2_foundation::{
     NSNotification, NSRunLoop, NSRunLoopCommonModes, NSString, NSTimer, ns_string,
 };
-use tacho_metrics::Sampler;
+use tacho_metrics::{MemoryUsage, Sampler};
 
 use crate::{
+    cadence::MenuBarCadence,
     login_item,
     panel::WidgetPanel,
     power::{PowerEvent, PowerState},
@@ -47,6 +48,8 @@ pub struct Ivars {
     power: RefCell<PowerState>,
     failures: RefCell<FailureLog>,
     latest: Cell<Readout>,
+    latest_memory: Cell<Option<MemoryUsage>>,
+    menu_bar: RefCell<MenuBarCadence>,
     cpu_warming: Cell<bool>,
 }
 
@@ -85,6 +88,7 @@ define_class!(
         fn menu_needs_update(&self, _: &NSMenu) {
             // 자동 실행은 시스템 설정에서도 바뀔 수 있어 열 때마다 확인한다.
             self.refresh_checks();
+            self.refresh_menu_bar();
         }
     }
 
@@ -151,6 +155,8 @@ impl AppDelegate {
             power: RefCell::default(),
             failures: RefCell::default(),
             latest: Cell::default(),
+            latest_memory: Cell::default(),
+            menu_bar: RefCell::default(),
             cpu_warming: Cell::new(true),
         });
         unsafe { msg_send![super(this), init] }
@@ -204,6 +210,7 @@ impl AppDelegate {
     fn start(&self) {
         self.ivars().sampler.borrow_mut().reset();
         self.ivars().cpu_warming.set(true);
+        self.ivars().menu_bar.borrow_mut().restart();
         self.update();
 
         let timer = unsafe {
@@ -240,10 +247,19 @@ impl AppDelegate {
             unsafe { NSLog(ns_string!("%@"), &*message) };
         }
         ivars.latest.set(readout);
+        ivars.latest_memory.set(snapshot.memory);
+        if ivars.menu_bar.borrow_mut().tick() {
+            self.refresh_menu_bar();
+        }
+        self.refresh_panel();
+    }
+
+    fn refresh_menu_bar(&self) {
+        let ivars = self.ivars();
+        let memory = memory_text(ivars.latest_memory.get());
         self.ui()
             .status
-            .show(self.mtm(), readout, memory_text(snapshot.memory));
-        self.refresh_panel();
+            .show(self.mtm(), ivars.latest.get(), memory);
     }
 
     /// 가려져 있으면 건너뛰고, 다시 보일 때 최신 값으로 그린다.
