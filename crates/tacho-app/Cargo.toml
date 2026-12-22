@@ -1,0 +1,18 @@
+[package]
+name = "tacho-app"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "TachoMac"
+path = "src/main.rs"
+
+[dependencies]
+block2 = "0.6.2"
+objc2 = "0.6.5"
+objc2-app-kit = "0.3.2"
+objc2-core-graphics = "0.3.2"
+objc2-foundation = "0.3.2"
+objc2-service-management = "0.3.2"
+tacho-metrics = { path = "../tacho-metrics" }
