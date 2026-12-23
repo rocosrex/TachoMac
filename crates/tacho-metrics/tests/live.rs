@@ -13,7 +13,8 @@ fn reads_live_values_in_range() {
         "첫 측정에는 비교 기준이 없다"
     );
 
-    sleep(Duration::from_millis(500));
+    // 간격이 1초보다 짧으면 macOS가 이전 CPU 값을 그대로 돌려줄 수 있다.
+    sleep(Duration::from_millis(1500));
     let snapshot = sampler.sample();
     println!("{snapshot:?}");
 
