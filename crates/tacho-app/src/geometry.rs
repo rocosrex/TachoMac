@@ -1,6 +1,6 @@
 //! 계기 각도와 창 위치 계산.
 
-use objc2_foundation::{NSPoint, NSRect};
+use objc2_foundation::{NSPoint, NSRect, NSSize};
 
 const START_DEGREES: f64 = 135.0;
 const SWEEP_DEGREES: f64 = 270.0;
@@ -22,16 +22,36 @@ pub fn point_on_dial(center: NSPoint, radius: f64, percent: f64) -> NSPoint {
 /// 창 중심이 어느 화면에도 없으면 주 화면 오른쪽 위 좌표를 돌려준다.
 /// `screens`의 첫 항목이 주 화면이다. 좌표계는 AppKit 기준(y축 위쪽)이다.
 pub fn corrected_origin(window: NSRect, screens: &[NSRect]) -> Option<NSPoint> {
-    let x = window.origin.x + window.size.width / 2.0;
-    let y = window.origin.y + window.size.height / 2.0;
-    let visible = screens.iter().any(|s| {
-        (s.origin.x..s.origin.x + s.size.width).contains(&x)
-            && (s.origin.y..s.origin.y + s.size.height).contains(&y)
-    });
+    let visible = screens.iter().any(|s| contains_center(s, window));
     if visible {
         return None;
     }
     screens.first().map(|main| top_right_origin(window, *main))
+}
+
+/// 왼쪽 위를 고정한 채 크기를 바꾸고, 창 중심이 있던 화면 안으로 밀어 넣는다.
+pub fn resized_frame(window: NSRect, size: NSSize, screens: &[NSRect]) -> NSRect {
+    let top = window.origin.y + window.size.height;
+    let mut origin = NSPoint::new(window.origin.x, top - size.height);
+    if let Some(s) = screens.iter().find(|s| contains_center(s, window)) {
+        // 화면이 창보다 작으면 왼쪽 아래를 맞춘다.
+        origin.x = origin
+            .x
+            .min(s.origin.x + s.size.width - size.width)
+            .max(s.origin.x);
+        origin.y = origin
+            .y
+            .min(s.origin.y + s.size.height - size.height)
+            .max(s.origin.y);
+    }
+    NSRect::new(origin, size)
+}
+
+fn contains_center(screen: &NSRect, window: NSRect) -> bool {
+    let x = window.origin.x + window.size.width / 2.0;
+    let y = window.origin.y + window.size.height / 2.0;
+    (screen.origin.x..screen.origin.x + screen.size.width).contains(&x)
+        && (screen.origin.y..screen.origin.y + screen.size.height).contains(&y)
 }
 
 pub fn top_right_origin(window: NSRect, screen: NSRect) -> NSPoint {
@@ -43,8 +63,6 @@ pub fn top_right_origin(window: NSRect, screen: NSRect) -> NSPoint {
 
 #[cfg(test)]
 mod tests {
-    use objc2_foundation::NSSize;
-
     use super::*;
 
     fn rect(x: f64, y: f64, w: f64, h: f64) -> NSRect {
@@ -93,5 +111,27 @@ mod tests {
     #[test]
     fn nothing_to_correct_without_screens() {
         assert_eq!(corrected_origin(rect(0.0, 0.0, 360.0, 236.0), &[]), None);
+    }
+
+    #[test]
+    fn resize_keeps_top_left_corner() {
+        let screens = [rect(0.0, 0.0, 1920.0, 1080.0)];
+        let frame = resized_frame(
+            rect(100.0, 500.0, 360.0, 236.0),
+            NSSize::new(420.0, 164.0),
+            &screens,
+        );
+        assert_eq!(frame, rect(100.0, 572.0, 420.0, 164.0));
+    }
+
+    #[test]
+    fn resize_stays_inside_the_screen() {
+        let screens = [rect(0.0, 0.0, 1920.0, 1080.0)];
+        let frame = resized_frame(
+            rect(1536.0, 4.0, 360.0, 236.0),
+            NSSize::new(420.0, 260.0),
+            &screens,
+        );
+        assert_eq!(frame, rect(1500.0, 0.0, 420.0, 260.0));
     }
 }

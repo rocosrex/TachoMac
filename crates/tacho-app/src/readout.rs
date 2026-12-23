@@ -4,38 +4,64 @@ use tacho_metrics::{MemoryUsage, Snapshot};
 
 const GIB: f64 = (1u64 << 30) as f64;
 
-/// 화면에 보이는 정수 퍼센트. 읽지 못한 항목은 `None`.
+/// 화면에 보이는 메모리 값. 용량은 0.1GB 단위 정수라 표시가 같으면 값도 같다.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct MemoryReadout {
+    pub percent: u8,
+    pub used_tenths: u32,
+    pub total_tenths: u32,
+}
+
+impl MemoryReadout {
+    pub fn from_usage(usage: MemoryUsage) -> Self {
+        let tenths = |bytes: u64| (bytes as f64 / GIB * 10.0).round() as u32;
+        Self {
+            percent: round_percent(usage.percent()),
+            used_tenths: tenths(usage.used_bytes),
+            total_tenths: tenths(usage.total_bytes),
+        }
+    }
+
+    pub fn used_text(self) -> String {
+        format!("{:.1}", f64::from(self.used_tenths) / 10.0)
+    }
+
+    pub fn total_text(self) -> String {
+        format!("{}GB", f64::from(self.total_tenths) / 10.0)
+    }
+}
+
+/// 화면에 보이는 값. 읽지 못한 항목은 `None`.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Readout {
     pub cpu: Option<u8>,
     pub gpu: Option<u8>,
-    pub mem: Option<u8>,
+    pub mem: Option<MemoryReadout>,
 }
 
 impl Readout {
     pub fn from_snapshot(snapshot: &Snapshot) -> Self {
-        let round = |value: f32| value.round().clamp(0.0, 100.0) as u8;
         Self {
-            cpu: snapshot.cpu_percent.map(round),
-            gpu: snapshot.gpu_percent.map(round),
-            mem: snapshot.memory.map(|m| round(m.percent())),
+            cpu: snapshot.cpu_percent.map(round_percent),
+            gpu: snapshot.gpu_percent.map(round_percent),
+            mem: snapshot.memory.map(MemoryReadout::from_usage),
         }
     }
+}
+
+fn round_percent(value: f32) -> u8 {
+    value.round().clamp(0.0, 100.0) as u8
 }
 
 pub fn percent_text(value: Option<u8>) -> String {
     value.map_or_else(|| "--".to_owned(), |v| format!("{v}%"))
 }
 
-pub fn memory_text(memory: Option<MemoryUsage>) -> String {
-    match memory {
-        Some(m) => format!(
-            "메모리 {:.1} / {:.0}GB",
-            m.used_bytes as f64 / GIB,
-            m.total_bytes as f64 / GIB
-        ),
-        None => "메모리 --".to_owned(),
-    }
+pub fn memory_text(memory: Option<MemoryReadout>) -> String {
+    memory.map_or_else(
+        || "--".to_owned(),
+        |m| format!("{} / {}", m.used_text(), m.total_text()),
+    )
 }
 
 /// 읽기 실패를 상태가 바뀔 때만 한 번 알린다.
@@ -71,26 +97,36 @@ mod tests {
     const OK: Readout = Readout {
         cpu: Some(1),
         gpu: Some(2),
-        mem: Some(3),
+        mem: Some(MemoryReadout {
+            percent: 3,
+            used_tenths: 7,
+            total_tenths: 240,
+        }),
     };
 
+    fn memory(used_gib: f64, total_gib: u64) -> MemoryUsage {
+        MemoryUsage {
+            used_bytes: (used_gib * GIB) as u64,
+            total_bytes: total_gib << 30,
+        }
+    }
+
     #[test]
-    fn snapshot_is_rounded_to_whole_percent() {
+    fn snapshot_is_rounded_to_displayed_precision() {
         let snapshot = Snapshot {
             cpu_percent: Some(41.6),
             gpu_percent: None,
-            memory: Some(MemoryUsage {
-                used_bytes: 3,
-                total_bytes: 4,
-            }),
+            memory: Some(memory(17.23, 24)),
         };
+        let readout = Readout::from_snapshot(&snapshot);
+        assert_eq!((readout.cpu, readout.gpu), (Some(42), None));
         assert_eq!(
-            Readout::from_snapshot(&snapshot),
-            Readout {
-                cpu: Some(42),
-                gpu: None,
-                mem: Some(75)
-            }
+            readout.mem,
+            Some(MemoryReadout {
+                percent: 72,
+                used_tenths: 172,
+                total_tenths: 240
+            })
         );
     }
 
@@ -102,13 +138,22 @@ mod tests {
     }
 
     #[test]
-    fn memory_text_uses_binary_gigabytes() {
-        let memory = MemoryUsage {
-            used_bytes: (17.2 * GIB) as u64,
-            total_bytes: 24 << 30,
+    fn memory_text_shows_used_and_total() {
+        let mem = MemoryReadout::from_usage(memory(17.2, 24));
+        assert_eq!(mem.used_text(), "17.2");
+        assert_eq!(mem.total_text(), "24GB");
+        assert_eq!(memory_text(Some(mem)), "17.2 / 24GB");
+        assert_eq!(memory_text(None), "--");
+    }
+
+    #[test]
+    fn fractional_total_keeps_one_decimal() {
+        let mem = MemoryReadout {
+            percent: 50,
+            used_tenths: 40,
+            total_tenths: 75,
         };
-        assert_eq!(memory_text(Some(memory)), "메모리 17.2 / 24GB");
-        assert_eq!(memory_text(None), "메모리 --");
+        assert_eq!(memory_text(Some(mem)), "4.0 / 7.5GB");
     }
 
     #[test]

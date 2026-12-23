@@ -1,21 +1,16 @@
 //! 원형 계기 하나를 그리는 뷰.
 
-use std::cell::Cell;
+use std::cell::RefCell;
 
-use block2::RcBlock;
-use objc2::{
-    DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send,
-    rc::Retained,
-    runtime::{AnyObject, Bool},
-};
-use objc2_app_kit::{
-    NSBezierPath, NSColor, NSCompositingOperation, NSFont, NSFontAttributeName, NSFontWeight,
-    NSFontWeightMedium, NSFontWeightSemibold, NSForegroundColorAttributeName, NSImage,
-    NSLineCapStyle, NSStringDrawing, NSView,
-};
-use objc2_foundation::{NSDictionary, NSPoint, NSRect, NSSize, NSString};
+use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, rc::Retained};
+use objc2_app_kit::{NSBezierPath, NSImage, NSView};
+use objc2_foundation::{NSPoint, NSRect, NSSize};
 
-use crate::{geometry::point_on_dial, readout::percent_text};
+use crate::{
+    draw::{cached_image, draw_background, draw_text, line, medium, rgb, semibold},
+    geometry::point_on_dial,
+    readout::{MemoryReadout, percent_text},
+};
 
 const RED_FROM: u32 = 85;
 
@@ -75,6 +70,46 @@ pub const SMALL: Style = Style {
     name_y: 0.77,
 };
 
+/// 3연 계기.
+pub const MEDIUM: Style = Style {
+    radius: 62.0,
+    scale_font: 9.0,
+    value_font: 15.0,
+    name_font: 11.0,
+    ..SMALL
+};
+
+/// 계기 하나에 표시할 내용.
+#[derive(PartialEq)]
+pub struct Reading {
+    /// 바늘 위치. 없으면 바늘을 숨긴다.
+    needle: Option<u8>,
+    value: String,
+    /// 값 아래에 작게 쓰는 글자.
+    detail: Option<String>,
+}
+
+impl Reading {
+    pub fn percent(value: Option<u8>) -> Self {
+        Self {
+            needle: value,
+            value: percent_text(value),
+            detail: None,
+        }
+    }
+
+    pub fn memory(memory: Option<MemoryReadout>) -> Self {
+        memory.map_or_else(
+            || Self::percent(None),
+            |m| Self {
+                needle: Some(m.percent),
+                value: m.used_text(),
+                detail: Some(format!("/ {}", m.total_text())),
+            },
+        )
+    }
+}
+
 impl Style {
     /// 테두리 선이 잘리지 않도록 1pt 여유를 둔 정사각형 한 변.
     pub fn side(&self) -> f64 {
@@ -89,7 +124,7 @@ impl Style {
 pub struct Ivars {
     style: Style,
     face: Retained<NSImage>,
-    value: Cell<Option<u8>>,
+    reading: RefCell<Reading>,
 }
 
 define_class!(
@@ -108,17 +143,8 @@ define_class!(
         #[unsafe(method(drawRect:))]
         fn draw_rect(&self, _dirty: NSRect) {
             let ivars = self.ivars();
-            unsafe {
-                ivars.face.drawInRect_fromRect_operation_fraction_respectFlipped_hints(
-                    self.bounds(),
-                    NSRect::ZERO,
-                    NSCompositingOperation::SourceOver,
-                    1.0,
-                    true,
-                    None,
-                );
-            }
-            draw_reading(&ivars.style, ivars.value.get());
+            draw_background(&ivars.face, self.bounds());
+            draw_reading(&ivars.style, &ivars.reading.borrow());
         }
     }
 );
@@ -133,27 +159,19 @@ impl GaugeView {
         let size = NSSize::new(style.side(), style.side());
         let this = Self::alloc(mtm).set_ivars(Ivars {
             style,
-            face: face_image(name, style, size),
-            value: Cell::new(None),
+            face: cached_image(size, move || draw_face(name, &style)),
+            reading: RefCell::new(Reading::percent(None)),
         });
         unsafe { msg_send![super(this), initWithFrame: NSRect::new(origin, size)] }
     }
 
     /// 표시 값이 바뀐 경우에만 다시 그린다.
-    pub fn set_value(&self, value: Option<u8>) {
-        if self.ivars().value.replace(value) != value {
+    pub fn set_reading(&self, reading: Reading) {
+        if *self.ivars().reading.borrow() != reading {
+            self.ivars().reading.replace(reading);
             self.setNeedsDisplay(true);
         }
     }
-}
-
-/// 눈금판 이미지. AppKit이 화면 배율별 결과를 캐시하므로 블록은 배율마다 한 번만 실행된다.
-fn face_image(name: &'static str, style: Style, size: NSSize) -> Retained<NSImage> {
-    let draw = RcBlock::new(move |_rect: NSRect| {
-        draw_face(name, &style);
-        Bool::YES
-    });
-    NSImage::imageWithSize_flipped_drawingHandler(size, true, &draw)
 }
 
 fn draw_face(name: &str, style: &Style) {
@@ -210,11 +228,11 @@ fn draw_face(name: &str, style: &Style) {
     draw_text(name, name_at, style.name_font, semibold(), &dim);
 }
 
-fn draw_reading(style: &Style, value: Option<u8>) {
+fn draw_reading(style: &Style, reading: &Reading) {
     let center = style.center();
     let orange = rgb(0xFF6A2B);
 
-    if let Some(percent) = value.map(f64::from) {
+    if let Some(percent) = reading.needle.map(f64::from) {
         line(
             point_on_dial(center, -style.radius * 0.13, percent),
             point_on_dial(center, style.radius - style.needle_inset, percent),
@@ -231,12 +249,22 @@ fn draw_reading(style: &Style, value: Option<u8>) {
 
     let value_at = NSPoint::new(center.x, center.y + style.radius * style.value_y);
     draw_text(
-        &percent_text(value),
+        &reading.value,
         value_at,
         style.value_font,
         semibold(),
         &rgb(0xF2EFE6),
     );
+    if let Some(detail) = &reading.detail {
+        let detail_at = NSPoint::new(center.x, center.y + style.radius * 0.55);
+        draw_text(
+            detail,
+            detail_at,
+            style.scale_font,
+            medium(),
+            &rgb(0xF2EFE6),
+        );
+    }
 }
 
 fn circle(center: NSPoint, radius: f64) -> Retained<NSBezierPath> {
@@ -244,44 +272,4 @@ fn circle(center: NSPoint, radius: f64) -> Retained<NSBezierPath> {
         NSPoint::new(center.x - radius, center.y - radius),
         NSSize::new(radius * 2.0, radius * 2.0),
     ))
-}
-
-fn line(from: NSPoint, to: NSPoint, width: f64, color: &NSColor) {
-    let path = NSBezierPath::bezierPath();
-    path.moveToPoint(from);
-    path.lineToPoint(to);
-    path.setLineWidth(width);
-    path.setLineCapStyle(NSLineCapStyle::Round);
-    color.setStroke();
-    path.stroke();
-}
-
-/// `center`를 중심으로 한 줄을 그린다.
-pub fn draw_text(text: &str, center: NSPoint, size: f64, weight: NSFontWeight, color: &NSColor) {
-    let font = NSFont::monospacedDigitSystemFontOfSize_weight(size, weight);
-    let keys = unsafe { [NSFontAttributeName, NSForegroundColorAttributeName] };
-    let values: [&AnyObject; 2] = [font.as_ref(), color.as_ref()];
-    let attributes = NSDictionary::from_slices(&keys, &values);
-    let text = NSString::from_str(text);
-    unsafe {
-        let bounds = text.sizeWithAttributes(Some(&attributes));
-        let origin = NSPoint::new(
-            center.x - bounds.width / 2.0,
-            center.y - bounds.height / 2.0,
-        );
-        text.drawAtPoint_withAttributes(origin, Some(&attributes));
-    }
-}
-
-pub fn semibold() -> NSFontWeight {
-    unsafe { NSFontWeightSemibold }
-}
-
-fn medium() -> NSFontWeight {
-    unsafe { NSFontWeightMedium }
-}
-
-fn rgb(hex: u32) -> Retained<NSColor> {
-    let channel = |shift: u32| f64::from(hex >> shift & 0xFF) / 255.0;
-    NSColor::colorWithSRGBRed_green_blue_alpha(channel(16), channel(8), channel(0), 1.0)
 }

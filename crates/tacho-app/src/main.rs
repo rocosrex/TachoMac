@@ -1,7 +1,11 @@
 mod app;
 mod cadence;
+mod draw;
 mod gauge;
 mod geometry;
+mod history;
+mod history_view;
+mod layout;
 mod login_item;
 mod panel;
 mod power;

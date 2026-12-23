@@ -9,21 +9,24 @@ use objc2::{
     sel,
 };
 use objc2_app_kit::{
-    NSAlert, NSApplication, NSApplicationDelegate, NSMenu, NSMenuDelegate, NSWindowDelegate,
-    NSWorkspace, NSWorkspaceDidWakeNotification, NSWorkspaceScreensDidSleepNotification,
-    NSWorkspaceScreensDidWakeNotification, NSWorkspaceWillSleepNotification,
+    NSAlert, NSApplication, NSApplicationDelegate, NSMenu, NSMenuDelegate, NSMenuItem,
+    NSWindowDelegate, NSWorkspace, NSWorkspaceDidWakeNotification,
+    NSWorkspaceScreensDidSleepNotification, NSWorkspaceScreensDidWakeNotification,
+    NSWorkspaceWillSleepNotification,
 };
 use objc2_foundation::{
     NSNotification, NSRunLoop, NSRunLoopCommonModes, NSString, NSTimer, ns_string,
 };
-use tacho_metrics::{MemoryUsage, Sampler};
+use tacho_metrics::Sampler;
 
 use crate::{
     cadence::MenuBarCadence,
+    history::History,
+    layout::WidgetLayout,
     login_item,
     panel::WidgetPanel,
     power::{PowerEvent, PowerState},
-    readout::{FailureLog, Readout, memory_text},
+    readout::{FailureLog, Readout},
     settings,
     status_item::StatusItem,
 };
@@ -48,7 +51,7 @@ pub struct Ivars {
     power: RefCell<PowerState>,
     failures: RefCell<FailureLog>,
     latest: Cell<Readout>,
-    latest_memory: Cell<Option<MemoryUsage>>,
+    history: RefCell<History>,
     menu_bar: RefCell<MenuBarCadence>,
     cpu_warming: Cell<bool>,
 }
@@ -125,6 +128,14 @@ define_class!(
             self.ui().panel.set_visible(visible);
         }
 
+        #[unsafe(method(selectLayout:))]
+        fn select_layout(&self, sender: &NSMenuItem) {
+            let layout = WidgetLayout::from_index(sender.tag());
+            settings::set_layout(layout);
+            self.ui().panel.set_layout(self.mtm(), layout);
+            self.refresh_panel();
+        }
+
         #[unsafe(method(toggleOnTop:))]
         fn toggle_on_top(&self, _: Option<&AnyObject>) {
             let on = !settings::always_on_top();
@@ -155,7 +166,7 @@ impl AppDelegate {
             power: RefCell::default(),
             failures: RefCell::default(),
             latest: Cell::default(),
-            latest_memory: Cell::default(),
+            history: RefCell::default(),
             menu_bar: RefCell::default(),
             cpu_warming: Cell::new(true),
         });
@@ -169,7 +180,7 @@ impl AppDelegate {
     fn launch(&self) {
         let mtm = self.mtm();
         let ui = Ui {
-            panel: WidgetPanel::new(mtm, ProtocolObject::from_ref(self)),
+            panel: WidgetPanel::new(mtm, ProtocolObject::from_ref(self), settings::layout()),
             status: StatusItem::new(mtm, self.as_ref(), ProtocolObject::from_ref(self)),
         };
         ui.panel.set_always_on_top(settings::always_on_top());
@@ -211,6 +222,8 @@ impl AppDelegate {
         self.ivars().sampler.borrow_mut().reset();
         self.ivars().cpu_warming.set(true);
         self.ivars().menu_bar.borrow_mut().restart();
+        // 멈춘 동안의 공백을 이어진 것처럼 그리지 않도록 기록을 비운다.
+        self.ivars().history.borrow_mut().clear();
         self.update();
 
         let timer = unsafe {
@@ -247,7 +260,7 @@ impl AppDelegate {
             unsafe { NSLog(ns_string!("%@"), &*message) };
         }
         ivars.latest.set(readout);
-        ivars.latest_memory.set(snapshot.memory);
+        ivars.history.borrow_mut().push(readout);
         if ivars.menu_bar.borrow_mut().tick() {
             self.refresh_menu_bar();
         }
@@ -255,11 +268,7 @@ impl AppDelegate {
     }
 
     fn refresh_menu_bar(&self) {
-        let ivars = self.ivars();
-        let memory = memory_text(ivars.latest_memory.get());
-        self.ui()
-            .status
-            .show(self.mtm(), ivars.latest.get(), memory);
+        self.ui().status.show(self.mtm(), self.ivars().latest.get());
     }
 
     /// 가려져 있으면 건너뛰고, 다시 보일 때 최신 값으로 그린다.
@@ -267,7 +276,8 @@ impl AppDelegate {
         if let Some(ui) = self.ivars().ui.get()
             && ui.panel.is_exposed()
         {
-            ui.panel.show(self.ivars().latest.get());
+            ui.panel
+                .show(self.ivars().latest.get(), &self.ivars().history.borrow());
         }
     }
 
@@ -276,6 +286,7 @@ impl AppDelegate {
             settings::widget_visible(),
             settings::always_on_top(),
             login_item::is_enabled(),
+            settings::layout(),
         );
     }
 
