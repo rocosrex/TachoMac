@@ -22,13 +22,14 @@ use tacho_metrics::Sampler;
 use crate::{
     cadence::MenuBarCadence,
     history::History,
+    language::Language,
     layout::WidgetLayout,
     login_item,
     panel::WidgetPanel,
     power::{PowerEvent, PowerState},
     readout::{FailureLog, Readout},
     settings,
-    status_item::StatusItem,
+    status_item::{Checks, StatusItem},
 };
 
 unsafe extern "C-unwind" {
@@ -140,8 +141,15 @@ define_class!(
         fn select_layout(&self, sender: &NSMenuItem) {
             let layout = WidgetLayout::from_index(sender.tag());
             settings::set_layout(layout);
-            self.ui().panel.set_layout(self.mtm(), layout);
-            self.refresh_panel();
+            self.rebuild_panel();
+        }
+
+        #[unsafe(method(selectLanguage:))]
+        fn select_language(&self, sender: &NSMenuItem) {
+            let language = Language::from_index(sender.tag());
+            settings::set_language(language);
+            self.ui().status.set_text(language.text());
+            self.rebuild_panel();
         }
 
         #[unsafe(method(toggleOnTop:))]
@@ -153,8 +161,9 @@ define_class!(
 
         #[unsafe(method(toggleLogin:))]
         fn toggle_login(&self, _: Option<&AnyObject>) {
-            if let Err(message) = login_item::set_enabled(!login_item::is_enabled()) {
-                self.alert("로그인 시 자동 실행을 변경하지 못했습니다", &message);
+            let text = settings::language().text();
+            if let Err(message) = login_item::set_enabled(!login_item::is_enabled(), text) {
+                self.alert(text.login_failed, &message, text.ok);
             }
         }
 
@@ -192,9 +201,15 @@ impl AppDelegate {
                 mtm,
                 ProtocolObject::from_ref(self),
                 settings::layout(),
+                settings::language().text(),
                 settings::widget_origin(),
             ),
-            status: StatusItem::new(mtm, self.as_ref(), ProtocolObject::from_ref(self)),
+            status: StatusItem::new(
+                mtm,
+                self.as_ref(),
+                ProtocolObject::from_ref(self),
+                settings::language().text(),
+            ),
         };
         ui.panel.set_always_on_top(settings::always_on_top());
         ui.panel.set_visible(settings::widget_visible());
@@ -269,7 +284,7 @@ impl AppDelegate {
             .borrow_mut()
             .update(readout, ivars.cpu_warming.replace(false))
         {
-            let message = NSString::from_str(&format!("{name} 값을 읽지 못했습니다"));
+            let message = NSString::from_str(&format!("Failed to read {name}"));
             unsafe { NSLog(ns_string!("%@"), &*message) };
         }
         ivars.latest.set(readout);
@@ -277,6 +292,16 @@ impl AppDelegate {
         if ivars.menu_bar.borrow_mut().tick() {
             self.refresh_menu_bar();
         }
+        self.refresh_panel();
+    }
+
+    /// 현재 모양과 언어로 위젯을 다시 만든다.
+    fn rebuild_panel(&self) {
+        let panel = &self.ui().panel;
+        let text = settings::language().text();
+        panel.set_layout(self.mtm(), settings::layout(), text);
+        // 크기가 바뀌며 옮겨진 경우에는 `windowDidMove:`가 오지 않는다.
+        settings::set_widget_origin(panel.origin());
         self.refresh_panel();
     }
 
@@ -295,21 +320,22 @@ impl AppDelegate {
     }
 
     fn refresh_checks(&self) {
-        self.ui().status.set_checks(
-            settings::widget_visible(),
-            settings::always_on_top(),
-            login_item::is_enabled(),
-            settings::layout(),
-        );
+        self.ui().status.set_checks(Checks {
+            widget: settings::widget_visible(),
+            on_top: settings::always_on_top(),
+            login: login_item::is_enabled(),
+            layout: settings::layout(),
+            language: settings::language(),
+        });
     }
 
-    fn alert(&self, title: &str, message: &str) {
+    fn alert(&self, title: &str, message: &str, ok: &str) {
         let mtm = self.mtm();
         NSApplication::sharedApplication(mtm).activate();
         let alert = NSAlert::new(mtm);
         alert.setMessageText(&NSString::from_str(title));
         alert.setInformativeText(&NSString::from_str(message));
-        alert.addButtonWithTitle(ns_string!("확인"));
+        alert.addButtonWithTitle(&NSString::from_str(ok));
         alert.runModal();
     }
 }

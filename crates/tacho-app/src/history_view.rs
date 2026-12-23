@@ -12,7 +12,6 @@ use crate::{
     readout::{Readout, memory_text, percent_text},
 };
 
-const NAMES: [&str; 3] = ["CPU", "GPU", "메모리"];
 const COLORS: [u32; 3] = [0xF08A4B, 0x6FC3B2, 0xD9C36A];
 const ROW_TOP: f64 = 22.0;
 const ROW_STEP: f64 = 80.0;
@@ -48,9 +47,9 @@ define_class!(
 );
 
 impl HistoryView {
-    pub fn new(mtm: MainThreadMarker, size: NSSize) -> Retained<Self> {
+    pub fn new(mtm: MainThreadMarker, size: NSSize, memory_name: &'static str) -> Retained<Self> {
         let this = Self::alloc(mtm).set_ivars(Ivars {
-            background: cached_image(size, move || draw_plate(size)),
+            background: cached_image(size, move || draw_plate(size, memory_name)),
             data: RefCell::default(),
         });
         unsafe { msg_send![super(this), initWithFrame: NSRect::new(NSPoint::ZERO, size)] }
@@ -67,7 +66,7 @@ fn row_top(row: usize) -> f64 {
     ROW_TOP + ROW_STEP * row as f64
 }
 
-fn draw_plate(size: NSSize) {
+fn draw_plate(size: NSSize, memory_name: &str) {
     let rect = NSRect::new(
         NSPoint::new(1.0, 1.0),
         NSSize::new(size.width - 2.0, size.height - 2.0),
@@ -79,7 +78,7 @@ fn draw_plate(size: NSSize) {
     plate.stroke();
 
     let dim = rgb(0x929B9F);
-    for (row, name) in NAMES.iter().enumerate() {
+    for (row, name) in ["CPU", "GPU", memory_name].iter().enumerate() {
         let top = row_top(row);
         let bottom = top + GRAPH_HEIGHT;
         let right = GRAPH_LEFT + GRAPH_WIDTH;

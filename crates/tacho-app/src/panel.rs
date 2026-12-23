@@ -17,6 +17,7 @@ use crate::{
     geometry::{corrected_origin, resized_frame, top_right_origin},
     history::History,
     history_view::HistoryView,
+    language::Text,
     layout::WidgetLayout,
     readout::Readout,
 };
@@ -40,6 +41,7 @@ impl WidgetPanel {
         mtm: MainThreadMarker,
         delegate: &ProtocolObject<dyn NSWindowDelegate>,
         layout: WidgetLayout,
+        text: &Text,
         saved_origin: Option<NSPoint>,
     ) -> Self {
         let frame = NSRect::new(NSPoint::ZERO, layout.size());
@@ -64,7 +66,7 @@ impl WidgetPanel {
         );
         panel.setDelegate(Some(delegate));
 
-        let (view, content) = build_content(mtm, layout);
+        let (view, content) = build_content(mtm, layout, text);
         panel.setContentView(Some(&view));
 
         let this = Self {
@@ -119,8 +121,8 @@ impl WidgetPanel {
             .contains(NSWindowOcclusionState::Visible)
     }
 
-    pub fn set_layout(&self, mtm: MainThreadMarker, layout: WidgetLayout) {
-        let (view, content) = build_content(mtm, layout);
+    pub fn set_layout(&self, mtm: MainThreadMarker, layout: WidgetLayout, text: &Text) {
+        let (view, content) = build_content(mtm, layout, text);
         let frame = resized_frame(self.panel.frame(), layout.size(), &screens(mtm));
         self.panel.setContentView(Some(&view));
         self.panel.setFrame_display(frame, true);
@@ -140,7 +142,11 @@ impl WidgetPanel {
 }
 
 /// 좌표는 AppKit 기준(y축 위쪽)이다.
-fn build_content(mtm: MainThreadMarker, layout: WidgetLayout) -> (Retained<NSView>, Content) {
+fn build_content(
+    mtm: MainThreadMarker,
+    layout: WidgetLayout,
+    text: &Text,
+) -> (Retained<NSView>, Content) {
     let frame = NSRect::new(NSPoint::ZERO, layout.size());
     let [cpu, gpu, mem] = match layout {
         WidgetLayout::Cluster => [
@@ -151,7 +157,7 @@ fn build_content(mtm: MainThreadMarker, layout: WidgetLayout) -> (Retained<NSVie
         WidgetLayout::Triple => [("CPU", 12.0), ("GPU", 147.0), ("MEM", 282.0)]
             .map(|(name, x)| GaugeView::new(mtm, NSPoint::new(x, 11.0), name, MEDIUM)),
         WidgetLayout::History => {
-            let view = HistoryView::new(mtm, frame.size);
+            let view = HistoryView::new(mtm, frame.size, text.memory);
             return (Retained::into_super(view.clone()), Content::History(view));
         }
     };

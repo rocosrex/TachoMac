@@ -26,14 +26,6 @@ impl WidgetLayout {
         self as isize
     }
 
-    pub fn title(self) -> &'static str {
-        match self {
-            Self::Cluster => "자동차 계기판",
-            Self::Triple => "3연 계기",
-            Self::History => "숫자와 추이 그래프",
-        }
-    }
-
     pub fn size(self) -> NSSize {
         match self {
             Self::Cluster => NSSize::new(360.0, 236.0),

@@ -6,6 +6,7 @@ use objc2_foundation::{NSPoint, NSString, NSUserDefaults};
 
 use crate::{
     geometry::{format_origin, parse_origin},
+    language::Language,
     layout::WidgetLayout,
 };
 
@@ -13,6 +14,7 @@ use crate::{
 const WIDGET_HIDDEN: &str = "widgetHidden";
 const ALWAYS_ON_TOP: &str = "alwaysOnTop";
 const LAYOUT: &str = "widgetLayout";
+const LANGUAGE: &str = "language";
 const ORIGIN: &str = "widgetOrigin";
 
 pub fn widget_visible() -> bool {
@@ -39,6 +41,16 @@ pub fn layout() -> WidgetLayout {
 pub fn set_layout(layout: WidgetLayout) {
     NSUserDefaults::standardUserDefaults()
         .setInteger_forKey(layout.index(), &NSString::from_str(LAYOUT));
+}
+
+pub fn language() -> Language {
+    let index = NSUserDefaults::standardUserDefaults().integerForKey(&NSString::from_str(LANGUAGE));
+    Language::from_index(index)
+}
+
+pub fn set_language(language: Language) {
+    NSUserDefaults::standardUserDefaults()
+        .setInteger_forKey(language.index(), &NSString::from_str(LANGUAGE));
 }
 
 pub fn widget_origin() -> Option<NSPoint> {

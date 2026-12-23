@@ -5,6 +5,7 @@ mod gauge;
 mod geometry;
 mod history;
 mod history_view;
+mod language;
 mod layout;
 mod login_item;
 mod panel;

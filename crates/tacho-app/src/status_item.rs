@@ -16,6 +16,7 @@ use objc2_foundation::{NSPoint, NSSize, NSString, ns_string};
 
 use crate::{
     draw::{cached_image, draw_text, semibold},
+    language::{Language, Text},
     layout::WidgetLayout,
     readout::{MemoryReadout, Readout, memory_text, percent_text},
 };
@@ -24,13 +25,27 @@ use crate::{
 const CELL_WIDTH: f64 = 34.0;
 const HEIGHT: f64 = 22.0;
 
+/// 메뉴에 체크로 보여줄 현재 설정.
+pub struct Checks {
+    pub widget: bool,
+    pub on_top: bool,
+    pub login: bool,
+    pub layout: WidgetLayout,
+    pub language: Language,
+}
+
 pub struct StatusItem {
     item: Retained<NSStatusItem>,
     memory: Retained<NSMenuItem>,
     widget: Retained<NSMenuItem>,
+    layout: Retained<NSMenuItem>,
+    layouts: [Retained<NSMenuItem>; 3],
     on_top: Retained<NSMenuItem>,
     login: Retained<NSMenuItem>,
-    layouts: [Retained<NSMenuItem>; 3],
+    language: Retained<NSMenuItem>,
+    languages: [Retained<NSMenuItem>; 3],
+    quit: Retained<NSMenuItem>,
+    text: Cell<&'static Text>,
     shown: Cell<Option<Readout>>,
 }
 
@@ -40,19 +55,22 @@ impl StatusItem {
         mtm: MainThreadMarker,
         target: &AnyObject,
         delegate: &ProtocolObject<dyn NSMenuDelegate>,
+        text: &'static Text,
     ) -> Self {
         let item = NSStatusBar::systemStatusBar()
             .statusItemWithLength(CELL_WIDTH * 2.0 + memory_width(None));
         let menu = NSMenu::new(mtm);
         menu.setDelegate(Some(delegate));
 
-        let add = |title: &str, action: Option<Sel>, key: &NSString| {
+        // 문구는 `set_text`가 채운다. 동작이 없는 항목은 자동으로 선택 불가가 된다.
+        let add = |menu: &NSMenu, action: Option<Sel>| {
+            let empty = ns_string!("");
             let entry = unsafe {
                 NSMenuItem::initWithTitle_action_keyEquivalent(
                     NSMenuItem::alloc(mtm),
-                    &NSString::from_str(title),
+                    empty,
                     action,
-                    key,
+                    empty,
                 )
             };
             if action.is_some() {
@@ -61,43 +79,64 @@ impl StatusItem {
             menu.addItem(&entry);
             entry
         };
-        let none = ns_string!("");
+        let add_choices = |action: Sel| {
+            let submenu = NSMenu::new(mtm);
+            let choices = [0, 1, 2].map(|tag| {
+                let entry = add(&submenu, Some(action));
+                entry.setTag(tag);
+                entry
+            });
+            let parent = add(&menu, None);
+            parent.setSubmenu(Some(&submenu));
+            (parent, choices)
+        };
 
-        // 동작이 없는 항목은 자동으로 선택 불가가 된다.
-        let memory = add("메모리 --", None, none);
+        let memory = add(&menu, None);
         menu.addItem(&NSMenuItem::separatorItem(mtm));
-        let widget = add("위젯 보이기", Some(sel!(toggleWidget:)), none);
-        let layout_menu = NSMenu::new(mtm);
-        let layouts = WidgetLayout::ALL.map(|layout| {
-            let entry = unsafe {
-                NSMenuItem::initWithTitle_action_keyEquivalent(
-                    NSMenuItem::alloc(mtm),
-                    &NSString::from_str(layout.title()),
-                    Some(sel!(selectLayout:)),
-                    none,
-                )
-            };
-            unsafe { entry.setTarget(Some(target)) };
-            entry.setTag(layout.index());
-            layout_menu.addItem(&entry);
-            entry
-        });
-        add("위젯 모양", None, none).setSubmenu(Some(&layout_menu));
-        let on_top = add("항상 위에 표시", Some(sel!(toggleOnTop:)), none);
-        let login = add("로그인 시 자동 실행", Some(sel!(toggleLogin:)), none);
+        let widget = add(&menu, Some(sel!(toggleWidget:)));
+        let (layout, layouts) = add_choices(sel!(selectLayout:));
+        let on_top = add(&menu, Some(sel!(toggleOnTop:)));
+        let login = add(&menu, Some(sel!(toggleLogin:)));
+        let (language, languages) = add_choices(sel!(selectLanguage:));
         menu.addItem(&NSMenuItem::separatorItem(mtm));
-        add("TachoMac 종료", Some(sel!(quit:)), ns_string!("q"));
+        let quit = add(&menu, Some(sel!(quit:)));
+        quit.setKeyEquivalent(ns_string!("q"));
         item.setMenu(Some(&menu));
 
-        Self {
+        let this = Self {
             item,
             memory,
             widget,
+            layout,
+            layouts,
             on_top,
             login,
-            layouts,
+            language,
+            languages,
+            quit,
+            text: Cell::new(text),
             shown: Cell::new(None),
+        };
+        this.set_text(text);
+        this
+    }
+
+    pub fn set_text(&self, text: &'static Text) {
+        self.text.set(text);
+        let single = [
+            (&self.widget, text.show_widget),
+            (&self.layout, text.widget_layout),
+            (&self.on_top, text.always_on_top),
+            (&self.login, text.launch_at_login),
+            (&self.language, text.language),
+            (&self.quit, text.quit),
+        ];
+        let layouts = self.layouts.iter().zip(text.layouts);
+        let languages = self.languages.iter().zip(text.languages);
+        for (item, title) in single.into_iter().chain(layouts).chain(languages) {
+            item.setTitle(&NSString::from_str(title));
         }
+        self.update_memory_title(self.shown.get().unwrap_or_default());
     }
 
     pub fn show(&self, mtm: MainThreadMarker, readout: Readout) {
@@ -112,24 +151,33 @@ impl StatusItem {
             }
             button.setImage(Some(&image));
         }
+        self.update_memory_title(readout);
+    }
+
+    fn update_memory_title(&self, readout: Readout) {
+        let name = self.text.get().memory;
         let title = match readout.mem {
-            Some(m) => format!("메모리 {} ({}%)", memory_text(readout.mem), m.percent),
-            None => "메모리 --".to_owned(),
+            Some(m) => format!("{name} {} ({}%)", memory_text(readout.mem), m.percent),
+            None => format!("{name} --"),
         };
         self.memory.setTitle(&NSString::from_str(&title));
     }
 
-    pub fn set_checks(&self, widget: bool, on_top: bool, login: bool, layout: WidgetLayout) {
+    pub fn set_checks(&self, checks: Checks) {
         let options = [
-            (&self.widget, widget),
-            (&self.on_top, on_top),
-            (&self.login, login),
+            (&self.widget, checks.widget),
+            (&self.on_top, checks.on_top),
+            (&self.login, checks.login),
         ];
         let layouts = self
             .layouts
             .iter()
-            .zip(WidgetLayout::ALL.map(|l| l == layout));
-        for (item, on) in options.into_iter().chain(layouts) {
+            .zip(WidgetLayout::ALL.map(|l| l == checks.layout));
+        let languages = self
+            .languages
+            .iter()
+            .zip(Language::ALL.map(|l| l == checks.language));
+        for (item, on) in options.into_iter().chain(layouts).chain(languages) {
             item.setState(if on {
                 NSControlStateValueOn
             } else {
