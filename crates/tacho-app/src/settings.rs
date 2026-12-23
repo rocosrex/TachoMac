@@ -1,13 +1,19 @@
-//! `NSUserDefaults`에 저장하는 설정. 창 위치는 `panel`의 자동 저장 이름이 맡는다.
+//! `NSUserDefaults`에 저장하는 설정. 창 위치도 여기에 저장한다.
+//!
+//! AppKit의 창 위치 자동 저장은 테두리 없는 창을 항상 주 화면으로 옮겨 복원하므로 쓰지 않는다.
 
-use objc2_foundation::{NSString, NSUserDefaults};
+use objc2_foundation::{NSPoint, NSString, NSUserDefaults};
 
-use crate::layout::WidgetLayout;
+use crate::{
+    geometry::{format_origin, parse_origin},
+    layout::WidgetLayout,
+};
 
 // 저장된 값이 없으면 `false`이므로, 기본값이 꺼짐이 되도록 이름을 정했다.
 const WIDGET_HIDDEN: &str = "widgetHidden";
 const ALWAYS_ON_TOP: &str = "alwaysOnTop";
 const LAYOUT: &str = "widgetLayout";
+const ORIGIN: &str = "widgetOrigin";
 
 pub fn widget_visible() -> bool {
     !get(WIDGET_HIDDEN)
@@ -33,6 +39,19 @@ pub fn layout() -> WidgetLayout {
 pub fn set_layout(layout: WidgetLayout) {
     NSUserDefaults::standardUserDefaults()
         .setInteger_forKey(layout.index(), &NSString::from_str(LAYOUT));
+}
+
+pub fn widget_origin() -> Option<NSPoint> {
+    let text = NSUserDefaults::standardUserDefaults().stringForKey(&NSString::from_str(ORIGIN))?;
+    parse_origin(&text.to_string())
+}
+
+pub fn set_widget_origin(origin: NSPoint) {
+    let text = NSString::from_str(&format_origin(origin));
+    unsafe {
+        NSUserDefaults::standardUserDefaults()
+            .setObject_forKey(Some(&text), &NSString::from_str(ORIGIN));
+    }
 }
 
 fn get(key: &str) -> bool {

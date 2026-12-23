@@ -9,7 +9,7 @@ use objc2_app_kit::{
     NSWindowStyleMask,
 };
 use objc2_core_graphics::{CGWindowLevelForKey, CGWindowLevelKey};
-use objc2_foundation::{NSPoint, NSRect, ns_string};
+use objc2_foundation::{NSPoint, NSRect};
 
 use crate::{
     draw::rgb,
@@ -40,6 +40,7 @@ impl WidgetPanel {
         mtm: MainThreadMarker,
         delegate: &ProtocolObject<dyn NSWindowDelegate>,
         layout: WidgetLayout,
+        saved_origin: Option<NSPoint>,
     ) -> Self {
         let frame = NSRect::new(NSPoint::ZERO, layout.size());
         let panel = NSPanel::initWithContentRect_styleMask_backing_defer(
@@ -70,24 +71,23 @@ impl WidgetPanel {
             panel,
             content: RefCell::new(content),
         };
-        this.restore_position(mtm);
+        this.restore_position(mtm, saved_origin);
         this
     }
 
-    fn restore_position(&self, mtm: MainThreadMarker) {
-        let name = ns_string!("widget");
-        let size = self.panel.frame().size;
-        if !self.panel.setFrameUsingName(name)
-            && let Some(screen) = screens(mtm).first()
-        {
+    /// 저장된 위치의 모니터가 없으면 임시로 옮기고, 저장 값은 그대로 둔다.
+    fn restore_position(&self, mtm: MainThreadMarker, saved: Option<NSPoint>) {
+        if let Some(origin) = saved {
+            self.panel.setFrameOrigin(origin);
+            self.keep_on_screen(mtm);
+        } else if let Some(screen) = screens(mtm).first() {
             self.panel
                 .setFrameOrigin(top_right_origin(self.panel.frame(), *screen));
         }
-        // 저장된 크기 대신 현재 모양의 크기를 쓴다.
-        self.panel.setContentSize(size);
-        // 이후 이동은 AppKit이 자동으로 저장한다.
-        self.panel.setFrameAutosaveName(name);
-        self.keep_on_screen(mtm);
+    }
+
+    pub fn origin(&self) -> NSPoint {
+        self.panel.frame().origin
     }
 
     pub fn keep_on_screen(&self, mtm: MainThreadMarker) {

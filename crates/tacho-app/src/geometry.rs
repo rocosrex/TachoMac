@@ -61,6 +61,18 @@ pub fn top_right_origin(window: NSRect, screen: NSRect) -> NSPoint {
     )
 }
 
+pub fn format_origin(origin: NSPoint) -> String {
+    format!("{} {}", origin.x, origin.y)
+}
+
+pub fn parse_origin(text: &str) -> Option<NSPoint> {
+    let mut numbers = text
+        .split(' ')
+        .map(|n| n.parse::<f64>().ok().filter(|n| n.is_finite()));
+    let origin = NSPoint::new(numbers.next()??, numbers.next()??);
+    numbers.next().is_none().then_some(origin)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -133,5 +145,18 @@ mod tests {
             &screens,
         );
         assert_eq!(frame, rect(1500.0, 0.0, 420.0, 260.0));
+    }
+
+    #[test]
+    fn origin_text_round_trips() {
+        let origin = NSPoint::new(-2000.5, 1500.0);
+        assert_eq!(parse_origin(&format_origin(origin)), Some(origin));
+    }
+
+    #[test]
+    fn broken_origin_text_is_ignored() {
+        for text in ["", "12", "a b", "1 2 3", "NaN 1", "inf 0"] {
+            assert_eq!(parse_origin(text), None, "{text}");
+        }
     }
 }

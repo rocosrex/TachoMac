@@ -80,6 +80,14 @@ define_class!(
     }
 
     unsafe impl NSWindowDelegate for AppDelegate {
+        #[unsafe(method(windowDidMove:))]
+        fn window_moved(&self, _: &NSNotification) {
+            // 실행 중 복원하는 동안에는 `ui`가 아직 없어 저장하지 않는다.
+            if let Some(ui) = self.ivars().ui.get() {
+                settings::set_widget_origin(ui.panel.origin());
+            }
+        }
+
         #[unsafe(method(windowDidChangeOcclusionState:))]
         fn occlusion_changed(&self, _: &NSNotification) {
             self.refresh_panel();
@@ -180,7 +188,12 @@ impl AppDelegate {
     fn launch(&self) {
         let mtm = self.mtm();
         let ui = Ui {
-            panel: WidgetPanel::new(mtm, ProtocolObject::from_ref(self), settings::layout()),
+            panel: WidgetPanel::new(
+                mtm,
+                ProtocolObject::from_ref(self),
+                settings::layout(),
+                settings::widget_origin(),
+            ),
             status: StatusItem::new(mtm, self.as_ref(), ProtocolObject::from_ref(self)),
         };
         ui.panel.set_always_on_top(settings::always_on_top());
