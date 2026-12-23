@@ -1,83 +1,95 @@
-# TachoMac 설계
+# TachoMac Design
 
-- 작성일: 2026-12-23
-- 상태: 승인됨
+English | [한국어](2026-12-23-tachomac-design.ko.md)
 
-## 1. 목적
+- Date: 2026-12-23
+- Status: Approved
 
-Mac의 CPU, GPU, 메모리 사용량을 자동차 계기판 모양의 플로팅 위젯과 메뉴바에 실시간으로 표시한다. 상주 앱이므로 시스템 부담을 최소로 하는 것이 핵심 요구사항이다.
+## 1. Purpose
 
-## 2. 범위
+Displays Mac CPU, GPU, and memory usage in real time through a floating widget styled as a car instrument cluster and a menu bar item. Because this is a resident app, minimizing system overhead is the primary requirement.
 
-**포함**
+## 2. Scope
 
-- 플로팅 계기판 위젯 1개
-- 메뉴바 두 줄 표시와 메뉴
-- 로그인 시 자동 실행
+**Included**
 
-**제외**
+- One floating instrument cluster widget
+- Two-line menu bar display and menu
+- Launch at login
 
-- App Store 배포, 공증(notarization), 자동 업데이트
-- Intel Mac, macOS 27 미만
-- WidgetKit 위젯
-- 사용량 기록·그래프, 알림, 온도·팬·네트워크·디스크 측정
-- 위젯 크기 조절, 테마, 갱신 간격 설정 화면
+**Excluded**
 
-## 3. 기술 선택
+- App Store distribution, notarization, auto-update
+- Intel Mac, macOS earlier than 27
+- WidgetKit widgets
+- Usage history beyond 60 seconds, notifications, temperature / fan / network / disk monitoring
+- Widget resize, themes, update-interval settings UI
 
-순수 Rust와 `objc2` 계열 바인딩으로 AppKit, Core Graphics, IOKit을 직접 호출한다.
+## 3. Technology Choice
 
-| 검토한 방식 | 판단 |
+Calls AppKit, Core Graphics, and IOKit directly using pure Rust with `objc2`-family bindings.
+
+| Approach evaluated | Decision |
 |---|---|
-| 순수 Rust + `objc2` | **채택.** WebView나 별도 UI 런타임이 없는 단일 프로세스 |
-| Rust 측정 코어 + SwiftUI | 언어가 둘이 되고 연결 코드와 빌드가 복잡해져 제외 |
-| Tauri | WebView 상주 비용이 커서 제외 |
+| Pure Rust + `objc2` | **Adopted.** Single process with no WebView or separate UI runtime |
+| Rust metrics core + SwiftUI | Rejected — two languages, complex glue code, and a heavier build |
+| Tauri | Rejected — resident WebView cost too high |
 
-## 4. 화면
+## 4. UI
 
-### 4.1 플로팅 위젯
+### 4.1 Floating Widget
 
-- 크기 360 × 236pt 고정. 배경은 투명하고 원형 계기 3개만 보인다.
-- 왼쪽에 큰 CPU 계기, 오른쪽 위에 GPU, 오른쪽 아래에 MEM 계기를 둔다.
-- 눈금은 0~100, 회전 범위는 270°다. 85~100은 빨간색 구간이며 장식일 뿐 알림은 없다.
-- CPU 계기는 20 단위로, 보조 계기는 0과 100에 숫자를 표시한다.
-- 각 계기 안에 정수 퍼센트와 이름을 표시한다.
-- 어두운 계기판 색상은 시스템 라이트/다크 모드와 관계없이 같다.
+The user selects one of three shapes from the menu. The choice persists across restarts.
 
-### 4.2 메뉴바
+| Shape | Size | Layout |
+|---|---|---|
+| Car instrument cluster (default) | 360 × 236 pt | Large CPU gauge on the left; GPU top-right, MEM bottom-right. Transparent background |
+| Triple gauges | 420 × 148 pt | Three equal-size gauges arranged horizontally on a rounded panel |
+| Numbers with trend graph | 330 × 260 pt | Current value and 60-second graph per metric. 100% dashed line and 0% solid line shown |
 
-- `CPU`, `GPU`, `MEM`을 가로로 놓고, 각각 윗줄에 이름, 아랫줄에 정수 퍼센트를 표시한다.
-- 값이 바뀌어도 폭이 흔들리지 않도록 `100%` 기준 고정 폭과 고정폭 숫자를 쓴다.
-- 템플릿 이미지로 그려 메뉴바 밝기에 맞게 색이 바뀌게 한다.
+- Changing shape anchors the window's top-left corner; if the window would go off-screen it is nudged back in.
+- The graph line breaks where values are absent; history is cleared when waking from sleep.
+- The dial face spans 0–100 with a 270° rotation range. The 85–100 band is red — decorative only, no alert.
+- The CPU gauge labels every 20 units; secondary gauges show numbers at 0 and 100 only.
+- Each gauge displays its value and name. CPU and GPU show integer percentages.
+- Memory shows used and total capacity, e.g. `17.2 / 24GB`. The needle and graph track the ratio against total capacity.
+- Dark gauge face colors are fixed regardless of system Light/Dark mode.
 
-### 4.3 메뉴
+### 4.2 Menu Bar
 
-클릭하면 다음 메뉴가 열린다.
+- `CPU`, `GPU`, and `MEM` are shown side by side, each with its name on the top line and value on the bottom line. MEM uses the format `17.2/24GB`.
+- Fixed-width columns and monospaced digits prevent the bar from shifting when values change. The MEM column widens only when total capacity is 100 GB or more.
+- Drawn as a template image so the color adapts to menu bar brightness.
 
-1. `메모리 17.2 / 24GB` (정보 표시, 선택 불가)
-2. `위젯 보이기` (체크, 기본 켜짐)
-3. `항상 위에 표시` (체크, 기본 꺼짐)
-4. `로그인 시 자동 실행` (체크, 기본 꺼짐)
-5. `TachoMac 종료`
+### 4.3 Menu
 
-## 5. 구조
+Clicking opens the following menu:
 
-Cargo 워크스페이스에 크레이트 2개를 둔다.
+1. `메모리 17.2 / 24GB (72%)` (Memory info display, non-selectable)
+2. `위젯 보이기` (Show Widget) (checkbox, default on)
+3. `위젯 모양` (Widget Shape) (submenu, single selection)
+4. `항상 위에 표시` (Always on Top) (checkbox, default off)
+5. `로그인 시 자동 실행` (Launch at Login) (checkbox, default off)
+6. `TachoMac 종료` (Quit TachoMac)
+
+## 5. Architecture
+
+A Cargo workspace containing two crates.
 
 ```
 TachoMac/
 ├── Cargo.toml
 ├── crates/
-│   ├── tacho-metrics/     측정. UI에 의존하지 않음
-│   └── tacho-app/         AppKit 앱
+│   ├── tacho-metrics/     # Metrics sampling. No UI dependency
+│   └── tacho-app/         # AppKit app
 ├── packaging/Info.plist
-├── scripts/bundle.sh      .app 생성과 서명
+├── scripts/bundle.sh      # .app creation and signing
 └── docs/
 ```
 
 ### 5.1 `tacho-metrics`
 
-측정값을 돌려주는 `Sampler`를 제공한다.
+Provides a `Sampler` that returns measurement snapshots.
 
 ```rust
 pub struct MemoryUsage { pub used_bytes: u64, pub total_bytes: u64 }
@@ -91,88 +103,101 @@ pub struct Snapshot {
 impl Sampler {
     pub fn new() -> Self;
     pub fn sample(&mut self) -> Snapshot;
-    /// 잠자기에서 깨어난 뒤 CPU 비교 기준을 버린다.
+    /// Discards the CPU baseline after waking from sleep.
     pub fn reset(&mut self);
 }
 ```
 
-시스템 호출은 값을 읽기만 하고, 계산은 순수 함수로 분리해 테스트한다. `unsafe`는 시스템 호출 모듈 안에만 둔다.
+System calls are read-only; calculations are factored out into pure functions for unit testing. `unsafe` is confined to the system-call module.
 
-| 항목 | 출처 | 계산 |
+| Metric | Source | Calculation |
 |---|---|---|
-| CPU | `host_statistics` / `HOST_CPU_LOAD_INFO` | 이전 측정과의 틱 차이에서 `(user + system + nice) / 전체`. 전체 코어 평균 |
-| GPU | IOKit `IOAccelerator`의 `PerformanceStatistics` | `Device Utilization %` 그대로 사용 |
-| 메모리 | `host_statistics64` / `HOST_VM_INFO64`, `hw.memsize` | `(internal - purgeable + wired + compressor) × 페이지 크기 / 전체 용량` |
+| CPU | `host_statistics` / `HOST_CPU_LOAD_INFO` | Tick delta from previous sample: `(user + system + nice) / total`. Average across all cores |
+| GPU | IOKit `IOAccelerator` `PerformanceStatistics` | `Device Utilization %` used directly |
+| Memory | `host_statistics64` / `HOST_VM_INFO64`, `hw.memsize` | `(internal - purgeable + wired + compressor) × page size / total capacity` |
 
-- CPU 틱은 32비트 누적값이므로 차이는 `wrapping_sub`로 구한다.
-- 모든 퍼센트는 0~100으로 제한한다.
-- 메모리 용량은 1024³ 단위로 계산하고 활성 상태 보기처럼 `GB`로 표기한다.
+- CPU ticks are 32-bit counters; deltas are computed with `wrapping_sub`.
+- All percentages are clamped to 0–100.
+- Memory capacity is calculated in units of 1024³ and displayed as `GB`, matching Activity Monitor.
 
 ### 5.2 `tacho-app`
 
-| 모듈 | 역할 |
+| Module | Role |
 |---|---|
-| `app` | 타이머로 `Sampler`를 호출해 위젯과 메뉴바에 전달. 전원·화면 이벤트 처리 |
-| `readout` | 측정값을 정수 퍼센트와 문자열로 변환, 읽기 실패 기록 판정 |
-| `geometry` | 바늘 각도, 화면 밖 창 위치 보정 |
-| `power` | 잠자기·화면 꺼짐 상태에 따른 측정 여부 |
-| `gauge` | AppKit 2D 그리기(`NSBezierPath`)로 계기 표시. 창을 모름 |
-| `panel` | 플로팅 창, 드래그, 위치 저장(창 자동 저장), 창 높이 전환 |
-| `status_item` | 메뉴바 이미지와 메뉴 |
-| `settings` | `NSUserDefaults`에 위젯 표시, 항상 위 저장 |
-| `login_item` | `SMAppService`로 자동 실행 등록·해제 |
+| `app` | Calls `Sampler` on a timer and delivers values to the widget and menu bar. Handles power and display events |
+| `readout` | Converts raw values to integer percentages and strings; determines whether a reading is failed |
+| `geometry` | Needle angle calculation and off-screen window position correction |
+| `cadence` | Menu bar update interval logic |
+| `power` | Controls sampling based on sleep / display-off state |
+| `layout` | Widget shape names, sizes, and stored identifiers |
+| `history` | Most-recent 60-second history buffer |
+| `draw` | Drawing utilities shared across views |
+| `history_view` | Numbers with trend graph display |
+| `gauge` | Renders a gauge using AppKit 2D drawing (`NSBezierPath`). Window-agnostic |
+| `panel` | Floating window, drag, window-level switching |
+| `status_item` | Menu bar image and menu |
+| `settings` | Persists widget visibility, shape, position, and always-on-top flag in `NSUserDefaults`. AppKit's window frame autosave is not used because it cannot restore positions on secondary displays |
+| `login_item` | Registers/unregisters auto-launch with `SMAppService` |
 
-데이터는 `Sampler → app → panel, status_item` 한 방향으로만 흐른다. 측정과 UI 모두 메인 스레드에서 처리한다.
+Data flows in one direction only: `Sampler → app → panel, status_item`. Both sampling and UI run on the main thread.
 
-### 5.3 창 동작
+### 5.3 Window Behavior
 
-- 포커스를 빼앗지 않는 테두리 없는 `NSPanel`을 쓴다. Dock 아이콘은 `LSUIElement`로 숨긴다.
-- 기본 높이는 바탕화면 아이콘 바로 위, 일반 창 아래다. `항상 위에 표시`를 켜면 floating 높이로 바꾼다.
-- 모든 데스크탑(Space)에 표시한다.
-- 계기 아무 곳이나 드래그해 옮기고, 위치는 재실행 후에도 유지한다.
-- 저장된 위치가 연결된 화면 밖이면 주 화면 오른쪽 위로 되돌린다.
+- Uses a borderless `NSPanel` that does not steal focus. The Dock icon is hidden with `LSUIElement`.
+- Default window level is just above desktop icons, below normal windows. Enabling `항상 위에 표시` (Always on Top) raises it to the floating level.
+- Shown on all desktops (Spaces).
+- The widget is moved by dragging any part of a gauge; its position persists across restarts.
+- If the saved position is off any connected display, the widget is placed at the top-right of the primary display. The saved position is kept, so the widget returns there on a launch with that display reconnected.
 
-## 6. 저부하 원칙
+## 6. Low-Overhead Principles
 
-- 갱신 간격은 2초, 타이머 허용 오차는 0.5초다.
-- 애니메이션을 쓰지 않는다. 바늘은 새 위치로 바로 이동한다.
-- 눈금판은 화면 배율별로 한 번 그려 재사용한다.
-- 표시되는 정수 값이 바뀐 계기만 다시 그린다. 메뉴바도 값이 바뀔 때만 이미지를 만든다.
-- 위젯이 숨겨지거나 완전히 가려지면 위젯을 그리지 않는다. 다시 보이면 최신 값으로 즉시 그린다. 메뉴바 갱신은 계속한다.
-- 잠자기나 화면 꺼짐 때 타이머를 멈추고, 깨어나면 `reset()` 후 재개한다.
-- 외부 프로세스를 실행하지 않는다.
+- Sampling and instrument cluster refresh interval: 2 seconds; timer tolerance: 0.5 seconds.
+- Menu bar updates every 6 seconds, because macOS redraws per-display copies each time the image changes, making updates expensive. The menu bar refreshes immediately on the second sample after launch or wake, and whenever the menu is opened.
+- No animation. The needle snaps directly to its new position.
+- The dial face is rendered once per screen scale factor and reused.
+- Only gauges whose displayed value has changed are redrawn. The trend graph moves every cycle, so it is redrawn every 2 seconds. The menu bar image is regenerated only when the value changes.
+- When the widget is hidden or fully occluded, it is not drawn. When it becomes visible again, it is drawn immediately with the latest values. Menu bar updates continue regardless.
+- The timer is paused on sleep or display-off; on wake, `reset()` is called and the timer resumes.
+- No external processes are spawned.
 
-**목표**: 위젯이 보이는 상태에서 10분 평균 CPU 0.5% 이하(코어 1개 기준), 메모리 50MB 이하(활성 상태 보기의 메모리 항목 기준). 아직 측정하지 않은 목표값이며 구현 후 검증한다.
+**Target**: 10-minute average CPU ≤ 0.5% (single-core basis) and memory ≤ 50 MB (as reported by Activity Monitor) while the widget is visible.
 
-## 7. 예외 처리
+**Measured results** (2026-12-23, M4 Pro, 2 displays, 10-minute average)
 
-- 읽지 못한 항목은 `None`이 되고, 화면에는 `--`로 표시하며 바늘을 숨긴다. 나머지 항목은 계속 갱신한다.
-- CPU는 두 번의 측정이 필요하므로 시작 직후와 깨어난 직후 첫 측정까지 `--`로 표시한다.
-- 읽기 실패는 다음 주기에 다시 시도한다. 같은 오류는 상태가 바뀔 때만 한 번 기록한다.
-- 자동 실행 등록에 실패하면 체크를 원래대로 되돌리고 오류를 알림창으로 보여준다.
-- `PerformanceStatistics`는 Apple이 문서로 보장하지 않는 항목이다. macOS 업데이트로 사라지면 GPU만 `--`가 된다.
+| Menu bar update interval | CPU | Memory |
+|---|---|---|
+| 2 s | 1.25% | 19 MB |
+| 6 s (adopted) | 0.51% | 19 MB |
 
-## 8. 빌드와 서명
+## 7. Error Handling
 
-- `scripts/bundle.sh`가 릴리스 빌드, `TachoMac.app` 생성, 서명을 순서대로 처리한다.
-- 번들 ID는 `com.rocos.tachomac`이다.
-- 키체인의 Apple Development 인증서로 서명하고, 인증서가 없으면 ad-hoc 서명을 쓴다.
+- An unreadable metric becomes `None` and is shown as `--` on screen; its needle is hidden. Other metrics continue to update.
+- CPU requires two consecutive samples, so `--` is shown right after launch or wake until the second sample arrives.
+- A read failure is retried on the next cycle. The same error is logged only once per state change.
+- If registering auto-launch fails, the checkbox is reverted and an alert dialog is shown.
+- `PerformanceStatistics` is not documented by Apple. If a macOS update removes it, only GPU shows `--`.
 
-## 9. 검증
+## 8. Build and Signing
 
-**자동 (`cargo test`)**
+- `scripts/bundle.sh` performs a release build, creates `TachoMac.app`, and signs it in sequence.
+- Bundle ID: `com.rocos.tachomac`.
+- Signed with the Apple Development certificate in the keychain; falls back to ad-hoc signing when no certificate is present.
 
-- CPU 계산: 일반, 전체 유휴, 틱 오버플로, 차이가 0인 경우
-- 메모리 계산과 GB 표기
-- 퍼센트 → 바늘 각도 변환(0, 50, 100, 범위 밖)
-- 표시 문자열(`42%`, `100%`, `--`)과 변경 항목 판정
-- 화면 밖 위치 보정
-- 실제 시스템에서 `Sampler`가 0~100 범위 값을 돌려주는지 확인하는 통합 테스트
+## 9. Verification
 
-**수동**
+**Automated (`cargo test`)**
 
-- CPU와 GPU에 각각 부하를 주고 활성 상태 보기와 값의 추세 비교
-- 메모리를 활성 상태 보기의 `사용된 메모리`와 비교. 차이가 5%p를 넘으면 계산식 재검토
-- 드래그, 위치 복원, 항상 위 전환, 여러 Space, 외부 모니터 분리
-- 잠자기 후 복귀
-- 6장의 자원 사용 목표를 10분간 실행해 측정
+- CPU calculation: normal case, fully idle, tick overflow, zero delta
+- Memory calculation and GB formatting
+- Percentage → needle angle conversion (0, 50, 100, out-of-range)
+- Display strings (`42%`, `100%`, `--`) and changed-value detection
+- Off-screen position correction
+- Integration test verifying that `Sampler` returns values within 0–100 on a real system
+
+**Manual**
+
+- Apply load to CPU and GPU separately; compare value trends with Activity Monitor
+- Compare memory against Activity Monitor's `사용된 메모리` (Used Memory); if the difference exceeds 5 pp, revisit the formula
+- Drag, position restore, always-on-top toggle, multiple Spaces, external monitor disconnect
+- Wake from sleep
+- Run for 10 minutes and measure resource usage against the targets in Section 6

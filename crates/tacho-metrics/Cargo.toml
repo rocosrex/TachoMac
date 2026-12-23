@@ -1,0 +1,12 @@
+[package]
+name = "tacho-metrics"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+libc = "0.2"
+objc2-core-foundation = "0.3.2"
+objc2-io-kit = "0.3.2"

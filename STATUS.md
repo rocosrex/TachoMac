@@ -1,8 +1,10 @@
-# 프로젝트 상태
+# Project Status
 
-- 상태: 기획중
-- 프로젝트명: TachoMac
-- 시작일: 2026-12-23
-- 목적: Mac의 CPU·GPU·메모리 사용량을 계기판 위젯과 메뉴바에 실시간 표시
-- 플랫폼: macOS (Rust, objc2)
-- 비고:
+English | [한국어](STATUS.ko.md)
+
+- Status: In development
+- Project: TachoMac
+- Started: 2026-12-23
+- Purpose: Show CPU, GPU and memory usage in a desktop widget and the menu bar
+- Platform: macOS (Rust, objc2)
+- Notes: Implementation complete, some manual checks remain. 10-minute average: 0.51% CPU, 19 MB memory (2026-12-23)
