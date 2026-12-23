@@ -1,13 +1,13 @@
-//! 추이 그래프에 쓰는 최근 60초 기록.
+//! 60-second history used for the history graph.
 
 use std::collections::VecDeque;
 
 use crate::readout::Readout;
 
-/// 2초 간격으로 60초를 그리려면 양 끝을 포함해 31개가 필요하다.
+/// Drawing 60 seconds at 2-second intervals requires 31 samples including both endpoints.
 pub const CAPACITY: usize = 31;
 
-/// CPU, GPU, 메모리 순서의 퍼센트.
+/// Percentages in CPU, GPU, memory order.
 type Sample = [Option<u8>; 3];
 
 #[derive(Clone, Default)]
@@ -28,7 +28,8 @@ impl History {
         self.samples.clear();
     }
 
-    /// 값이 끊긴 곳에서 나눈 선들. 각 점은 (가로 위치 0~1, 퍼센트)이며 1이 최신이다.
+    /// Segments split at gaps in the data. Each point is (horizontal position 0–1, percentage)
+    /// where 1 is the most recent.
     pub fn segments(&self, metric: usize) -> Vec<Vec<(f64, u8)>> {
         let offset = CAPACITY - self.samples.len();
         let mut segments = vec![Vec::new()];
@@ -38,7 +39,7 @@ impl History {
                     let x = (offset + index) as f64 / (CAPACITY - 1) as f64;
                     segments
                         .last_mut()
-                        .expect("항상 하나 이상 있다")
+                        .expect("always contains at least one element")
                         .push((x, percent));
                 }
                 None => segments.push(Vec::new()),

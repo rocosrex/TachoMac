@@ -1,4 +1,4 @@
-//! macOS에서 원시 값을 읽는 곳. 이 크레이트의 `unsafe`는 모두 여기에 있다.
+//! Reads raw values from macOS. All `unsafe` code in this crate lives here.
 
 use std::mem::{MaybeUninit, size_of};
 
@@ -15,7 +15,7 @@ unsafe extern "C" {
     fn mach_host_self() -> mach_port_t;
 }
 
-/// `mach_host_self`는 호출마다 포트 참조를 늘리므로 한 번만 얻어 재사용한다.
+/// `mach_host_self` adds a port reference on every call, so obtain it once and reuse it.
 pub struct Host(mach_port_t);
 
 impl Host {
@@ -44,7 +44,7 @@ impl Host {
         })
     }
 
-    /// `T`는 `flavor`에 대응하는 정수 필드만으로 된 C 구조체여야 한다.
+    /// `T` must be the C struct that corresponds to `flavor`, made up only of integer fields.
     fn statistics<T>(&self, flavor: libc::c_int) -> Option<T> {
         let mut info = MaybeUninit::<T>::zeroed();
         let mut count = (size_of::<T>() / size_of::<integer_t>()) as mach_msg_type_number_t;
@@ -74,14 +74,14 @@ pub fn total_memory() -> Option<u64> {
     (result == 0 && value > 0).then_some(value)
 }
 
-/// GPU 드라이버의 IORegistry 항목.
+/// IORegistry entry for the GPU driver.
 pub struct Gpu(io_service_t);
 
 impl Gpu {
     pub fn find() -> Option<Self> {
         let service = unsafe {
             let matching = IOServiceMatching(c"IOAccelerator".as_ptr())?;
-            // CFMutableDictionary는 CFDictionary의 하위 타입이다.
+            // CFMutableDictionary is a subtype of CFDictionary.
             let matching: CFRetained<CFDictionary> = CFRetained::cast_unchecked(matching);
             IOServiceGetMatchingService(0, Some(matching))
         };
@@ -92,7 +92,7 @@ impl Gpu {
         let key = CFString::from_static_str("PerformanceStatistics");
         let property = unsafe { IORegistryEntryCreateCFProperty(self.0, Some(&key), None, 0) }?;
         let stats = property.downcast::<CFDictionary>().ok()?;
-        // IORegistry 속성 사전의 키는 항상 CFString이다.
+        // Keys in an IORegistry property dictionary are always CFString.
         let stats: CFRetained<CFDictionary<CFString, CFType>> =
             unsafe { CFRetained::cast_unchecked(stats) };
         let value = stats.get(&CFString::from_static_str("Device Utilization %"))?;

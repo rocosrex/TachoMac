@@ -1,7 +1,7 @@
-//! 메뉴바 갱신 주기.
+//! Menu bar update cadence.
 //!
-//! 메뉴바 이미지를 바꾸면 macOS가 모니터마다 복제본을 다시 그린다. 이 비용이
-//! 앱 전체의 약 80%라서 측정(2초)보다 드물게 갱신한다.
+//! Changing the menu bar image causes macOS to redraw a copy on every monitor. This cost
+//! is roughly 80% of total app CPU, so the menu bar is updated less often than measurements (2 s).
 
 const TICKS_PER_UPDATE: u32 = 3;
 
@@ -11,8 +11,10 @@ pub struct MenuBarCadence {
 }
 
 impl MenuBarCadence {
-    /// 측정할 때마다 호출한다. 메뉴바도 갱신할 차례면 `true`를 돌려준다.
-    /// 첫 측정에는 CPU 값이 없으므로 두 번째 측정도 바로 반영한다.
+    /// Called on every measurement tick. Returns `true` when the menu bar
+    /// is also due for an update.
+    /// The first measurement has no CPU value,
+    /// so the second measurement is also reflected immediately.
     pub fn tick(&mut self) -> bool {
         let due = self.ticks == 0 || self.ticks % TICKS_PER_UPDATE == 1;
         self.ticks = self.ticks.wrapping_add(1);

@@ -1,4 +1,4 @@
-//! 사용자가 고르는 위젯 모양.
+//! Widget layout chosen by the user.
 
 use objc2_foundation::NSSize;
 
@@ -11,10 +11,10 @@ pub enum WidgetLayout {
 }
 
 impl WidgetLayout {
-    /// 순서가 저장 값과 메뉴 태그가 되므로 바꾸지 않는다.
+    /// The order doubles as the stored value and menu tag, so do not reorder.
     pub const ALL: [Self; 3] = [Self::Cluster, Self::Triple, Self::History];
 
-    /// 알 수 없는 값이면 기본 모양을 쓴다.
+    /// Falls back to the default layout for unknown values.
     pub fn from_index(index: isize) -> Self {
         usize::try_from(index)
             .ok()
@@ -24,14 +24,6 @@ impl WidgetLayout {
 
     pub fn index(self) -> isize {
         self as isize
-    }
-
-    pub fn title(self) -> &'static str {
-        match self {
-            Self::Cluster => "자동차 계기판",
-            Self::Triple => "3연 계기",
-            Self::History => "숫자와 추이 그래프",
-        }
     }
 
     pub fn size(self) -> NSSize {

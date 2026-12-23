@@ -1,4 +1,4 @@
-//! 원형 계기 하나를 그리는 뷰.
+//! View that draws a single circular gauge.
 
 use std::cell::RefCell;
 
@@ -14,7 +14,7 @@ use crate::{
 
 const RED_FROM: u32 = 85;
 
-/// 큰 계기와 보조 계기의 치수 차이. 비율은 반지름 기준이다.
+/// Dimensions that differ between the large and small gauges. Ratios are relative to the radius.
 #[derive(Clone, Copy)]
 pub struct Style {
     radius: f64,
@@ -70,7 +70,7 @@ pub const SMALL: Style = Style {
     name_y: 0.77,
 };
 
-/// 3연 계기.
+/// Triple gauges.
 pub const MEDIUM: Style = Style {
     radius: 62.0,
     scale_font: 9.0,
@@ -79,13 +79,13 @@ pub const MEDIUM: Style = Style {
     ..SMALL
 };
 
-/// 계기 하나에 표시할 내용.
+/// Content to display in a single gauge.
 #[derive(PartialEq)]
 pub struct Reading {
-    /// 바늘 위치. 없으면 바늘을 숨긴다.
+    /// Needle position. If `None`, the needle is hidden.
     needle: Option<u8>,
     value: String,
-    /// 값 아래에 작게 쓰는 글자.
+    /// Small label drawn below the value.
     detail: Option<String>,
 }
 
@@ -111,7 +111,7 @@ impl Reading {
 }
 
 impl Style {
-    /// 테두리 선이 잘리지 않도록 1pt 여유를 둔 정사각형 한 변.
+    /// Side length of the square with 1 pt padding so the border stroke is not clipped.
     pub fn side(&self) -> f64 {
         self.radius * 2.0 + 2.0
     }
@@ -128,7 +128,7 @@ pub struct Ivars {
 }
 
 define_class!(
-    // SAFETY: NSView는 하위 클래스에 추가 요구사항이 없고, Drop을 구현하지 않는다.
+    // SAFETY: NSView has no subclassing requirements, and this type does not implement Drop.
     #[unsafe(super(NSView))]
     #[thread_kind = MainThreadOnly]
     #[ivars = Ivars]
@@ -165,7 +165,7 @@ impl GaugeView {
         unsafe { msg_send![super(this), initWithFrame: NSRect::new(origin, size)] }
     }
 
-    /// 표시 값이 바뀐 경우에만 다시 그린다.
+    /// Redraws only when the displayed value has changed.
     pub fn set_reading(&self, reading: Reading) {
         if *self.ivars().reading.borrow() != reading {
             self.ivars().reading.replace(reading);

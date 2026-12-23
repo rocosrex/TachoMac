@@ -65,12 +65,15 @@ The user selects one of three shapes from the menu. The choice persists across r
 
 Clicking opens the following menu:
 
-1. `메모리 17.2 / 24GB (72%)` (Memory info display, non-selectable)
-2. `위젯 보이기` (Show Widget) (checkbox, default on)
-3. `위젯 모양` (Widget Shape) (submenu, single selection)
-4. `항상 위에 표시` (Always on Top) (checkbox, default off)
-5. `로그인 시 자동 실행` (Launch at Login) (checkbox, default off)
-6. `TachoMac 종료` (Quit TachoMac)
+1. `Memory 17.2 / 24GB (72%)` (information only, not selectable)
+2. `Show Widget` (checkbox, default on)
+3. `Widget Layout` (submenu, single selection)
+4. `Always on Top` (checkbox, default off)
+5. `Launch at Login` (checkbox, default off)
+6. `Language` (submenu: `English`, `한국어`, `Match System`)
+7. `Quit TachoMac`
+
+The interface is in English by default, whatever the system language. `Match System` uses Korean on a Korean system and English otherwise. A change applies immediately and persists across restarts.
 
 ## 5. Architecture
 
@@ -129,14 +132,15 @@ System calls are read-only; calculations are factored out into pure functions fo
 | `geometry` | Needle angle calculation and off-screen window position correction |
 | `cadence` | Menu bar update interval logic |
 | `power` | Controls sampling based on sleep / display-off state |
-| `layout` | Widget shape names, sizes, and stored identifiers |
+| `language` | Interface text and language selection |
+| `layout` | Widget shape sizes and stored identifiers |
 | `history` | Most-recent 60-second history buffer |
 | `draw` | Drawing utilities shared across views |
 | `history_view` | Numbers with trend graph display |
 | `gauge` | Renders a gauge using AppKit 2D drawing (`NSBezierPath`). Window-agnostic |
 | `panel` | Floating window, drag, window-level switching |
 | `status_item` | Menu bar image and menu |
-| `settings` | Persists widget visibility, shape, position, and always-on-top flag in `NSUserDefaults`. AppKit's window frame autosave is not used because it cannot restore positions on secondary displays |
+| `settings` | Persists widget visibility, shape, position, language, and always-on-top flag in `NSUserDefaults`. AppKit's window frame autosave is not used because it cannot restore positions on secondary displays |
 | `login_item` | Registers/unregisters auto-launch with `SMAppService` |
 
 Data flows in one direction only: `Sampler → app → panel, status_item`. Both sampling and UI run on the main thread.
@@ -144,7 +148,7 @@ Data flows in one direction only: `Sampler → app → panel, status_item`. Both
 ### 5.3 Window Behavior
 
 - Uses a borderless `NSPanel` that does not steal focus. The Dock icon is hidden with `LSUIElement`.
-- Default window level is just above desktop icons, below normal windows. Enabling `항상 위에 표시` (Always on Top) raises it to the floating level.
+- Default window level is just above desktop icons, below normal windows. Enabling `Always on Top` raises it to the floating level.
 - Shown on all desktops (Spaces).
 - The widget is moved by dragging any part of a gauge; its position persists across restarts.
 - If the saved position is off any connected display, the widget is placed at the top-right of the primary display. The saved position is kept, so the widget returns there on a launch with that display reconnected.

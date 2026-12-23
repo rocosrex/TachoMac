@@ -15,6 +15,7 @@ A lightweight CPU, GPU and memory monitor for Apple Silicon Macs, written in pur
 - **Memory shown as used / total**, such as `18.5 / 24GB`
 - **Desktop or always-on-top** placement, visible on every Space
 - **Launch at login**
+- **English and Korean** interface
 - **No admin rights** and no network access
 
 | Triple gauges | Numbers with a 60-second graph |
@@ -43,16 +44,17 @@ The script signs the app with your Apple Development certificate if you have one
 
 ## Usage
 
-Drag the widget to move it. Its position is remembered. Everything else is in the menu bar item. The menu is currently in Korean only:
+Drag the widget to move it. Its position is remembered. Everything else is in the menu bar item:
 
 | Menu item | What it does |
 |---|---|
-| `메모리 18.5 / 24GB (77%)` | Shows memory in use |
-| `위젯 보이기` | Shows or hides the widget |
-| `위젯 모양` | Chooses the layout: `자동차 계기판` (instrument cluster), `3연 계기` (triple gauges) or `숫자와 추이 그래프` (numbers and graph) |
-| `항상 위에 표시` | Keeps the widget above other windows |
-| `로그인 시 자동 실행` | Launches TachoMac at login |
-| `TachoMac 종료` | Quits TachoMac |
+| `Memory 18.5 / 24GB (77%)` | Shows memory in use |
+| `Show Widget` | Shows or hides the widget |
+| `Widget Layout` | Chooses `Instrument Cluster`, `Triple Gauges` or `Numbers and Graph` |
+| `Always on Top` | Keeps the widget above other windows |
+| `Launch at Login` | Launches TachoMac at login |
+| `Language` | Chooses `English` (default), `한국어` or `Match System` |
+| `Quit TachoMac` | Quits TachoMac |
 
 A value that cannot be read is shown as `--`.
 

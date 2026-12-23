@@ -1,4 +1,4 @@
-//! 잠자기와 화면 꺼짐 상태에 따라 측정을 멈출지 정한다.
+//! Decides whether to pause measurements based on sleep and display-off state.
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PowerEvent {
@@ -15,7 +15,7 @@ pub struct PowerState {
 }
 
 impl PowerState {
-    /// 이벤트를 반영하고, 이후 측정이 돌아야 하면 `true`를 돌려준다.
+    /// Applies the event and returns `true` if measurements should continue afterward.
     pub fn apply(&mut self, event: PowerEvent) -> bool {
         match event {
             PowerEvent::WillSleep => self.asleep = true,

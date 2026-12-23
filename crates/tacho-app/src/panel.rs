@@ -1,4 +1,4 @@
-//! 플로팅 창. 고른 모양에 맞는 내용을 담는다.
+//! Floating window. Holds content matching the selected layout.
 
 use std::cell::RefCell;
 
@@ -17,6 +17,7 @@ use crate::{
     geometry::{corrected_origin, resized_frame, top_right_origin},
     history::History,
     history_view::HistoryView,
+    language::Text,
     layout::WidgetLayout,
     readout::Readout,
 };
@@ -40,6 +41,7 @@ impl WidgetPanel {
         mtm: MainThreadMarker,
         delegate: &ProtocolObject<dyn NSWindowDelegate>,
         layout: WidgetLayout,
+        text: &Text,
         saved_origin: Option<NSPoint>,
     ) -> Self {
         let frame = NSRect::new(NSPoint::ZERO, layout.size());
@@ -51,7 +53,8 @@ impl WidgetPanel {
             false,
         );
         unsafe { panel.setReleasedWhenClosed(false) };
-        // NSPanel은 기본적으로 앱이 비활성일 때 숨는다. 이 앱은 활성화되지 않으므로 꺼야 한다.
+        // NSPanel hides by default when the app is inactive. This app never activates,
+        // so this must be disabled.
         panel.setHidesOnDeactivate(false);
         panel.setOpaque(false);
         panel.setBackgroundColor(Some(&NSColor::clearColor()));
@@ -64,7 +67,7 @@ impl WidgetPanel {
         );
         panel.setDelegate(Some(delegate));
 
-        let (view, content) = build_content(mtm, layout);
+        let (view, content) = build_content(mtm, layout, text);
         panel.setContentView(Some(&view));
 
         let this = Self {
@@ -75,7 +78,8 @@ impl WidgetPanel {
         this
     }
 
-    /// 저장된 위치의 모니터가 없으면 임시로 옮기고, 저장 값은 그대로 둔다.
+    /// If the display holding the saved position is gone, moves the window for now
+    /// and leaves the saved value unchanged.
     fn restore_position(&self, mtm: MainThreadMarker, saved: Option<NSPoint>) {
         if let Some(origin) = saved {
             self.panel.setFrameOrigin(origin);
@@ -112,15 +116,15 @@ impl WidgetPanel {
         });
     }
 
-    /// 창의 일부라도 화면에 보이는지.
+    /// Returns whether any part of the window is visible on screen.
     pub fn is_exposed(&self) -> bool {
         self.panel
             .occlusionState()
             .contains(NSWindowOcclusionState::Visible)
     }
 
-    pub fn set_layout(&self, mtm: MainThreadMarker, layout: WidgetLayout) {
-        let (view, content) = build_content(mtm, layout);
+    pub fn set_layout(&self, mtm: MainThreadMarker, layout: WidgetLayout, text: &Text) {
+        let (view, content) = build_content(mtm, layout, text);
         let frame = resized_frame(self.panel.frame(), layout.size(), &screens(mtm));
         self.panel.setContentView(Some(&view));
         self.panel.setFrame_display(frame, true);
@@ -139,8 +143,12 @@ impl WidgetPanel {
     }
 }
 
-/// 좌표는 AppKit 기준(y축 위쪽)이다.
-fn build_content(mtm: MainThreadMarker, layout: WidgetLayout) -> (Retained<NSView>, Content) {
+/// Coordinates use the AppKit convention (y-axis upward).
+fn build_content(
+    mtm: MainThreadMarker,
+    layout: WidgetLayout,
+    text: &Text,
+) -> (Retained<NSView>, Content) {
     let frame = NSRect::new(NSPoint::ZERO, layout.size());
     let [cpu, gpu, mem] = match layout {
         WidgetLayout::Cluster => [
@@ -151,7 +159,7 @@ fn build_content(mtm: MainThreadMarker, layout: WidgetLayout) -> (Retained<NSVie
         WidgetLayout::Triple => [("CPU", 12.0), ("GPU", 147.0), ("MEM", 282.0)]
             .map(|(name, x)| GaugeView::new(mtm, NSPoint::new(x, 11.0), name, MEDIUM)),
         WidgetLayout::History => {
-            let view = HistoryView::new(mtm, frame.size);
+            let view = HistoryView::new(mtm, frame.size, text.memory);
             return (Retained::into_super(view.clone()), Content::History(view));
         }
     };
@@ -172,12 +180,12 @@ fn build_content(mtm: MainThreadMarker, layout: WidgetLayout) -> (Retained<NSVie
     (view, Content::Gauges { cpu, gpu, mem })
 }
 
-/// 바탕화면 아이콘 바로 위, 일반 창 아래.
+/// Just above desktop icons, below normal windows.
 fn desktop_level() -> NSWindowLevel {
     CGWindowLevelForKey(CGWindowLevelKey::DesktopIconWindowLevelKey) as NSWindowLevel + 1
 }
 
-/// 메뉴바와 Dock을 뺀 영역. 첫 항목이 주 화면이다.
+/// Screen areas excluding the menu bar and Dock. The first element is the main screen.
 fn screens(mtm: MainThreadMarker) -> Vec<NSRect> {
     NSScreen::screens(mtm)
         .iter()

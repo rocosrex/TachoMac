@@ -1,4 +1,4 @@
-//! 시스템 호출과 분리된 순수 계산.
+//! Pure calculations isolated from system calls.
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct CpuTicks {
@@ -16,9 +16,9 @@ pub struct VmPages {
     pub compressor: u64,
 }
 
-/// 두 측정 사이의 CPU 사용률. 틱이 전혀 늘지 않았으면 `None`.
+/// CPU utilization between two measurements. Returns `None` if no ticks elapsed.
 pub fn cpu_percent(prev: CpuTicks, now: CpuTicks) -> Option<f32> {
-    // 커널 카운터는 32비트라 한 바퀴 돌 수 있다.
+    // Kernel counters are 32-bit and can wrap around.
     let diff = |a: u32, b: u32| u64::from(b.wrapping_sub(a));
     let busy =
         diff(prev.user, now.user) + diff(prev.system, now.system) + diff(prev.nice, now.nice);
