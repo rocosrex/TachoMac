@@ -1,4 +1,4 @@
-//! 계기 각도와 창 위치 계산.
+//! Gauge angle and window position calculations.
 
 use objc2_foundation::{NSPoint, NSRect, NSSize};
 
@@ -6,7 +6,7 @@ const START_DEGREES: f64 = 135.0;
 const SWEEP_DEGREES: f64 = 270.0;
 const SCREEN_MARGIN: f64 = 24.0;
 
-/// y축이 아래로 향하는 좌표계에서 퍼센트에 해당하는 각도.
+/// Angle for a percentage in a coordinate system whose y-axis points downward.
 pub fn needle_degrees(percent: f64) -> f64 {
     START_DEGREES + SWEEP_DEGREES * percent.clamp(0.0, 100.0) / 100.0
 }
@@ -19,8 +19,9 @@ pub fn point_on_dial(center: NSPoint, radius: f64, percent: f64) -> NSPoint {
     )
 }
 
-/// 창 중심이 어느 화면에도 없으면 주 화면 오른쪽 위 좌표를 돌려준다.
-/// `screens`의 첫 항목이 주 화면이다. 좌표계는 AppKit 기준(y축 위쪽)이다.
+/// Returns a top-right position on the main screen if the window center is not on any screen.
+/// The first element of `screens` is the main screen.
+/// Coordinates use the AppKit convention (y-axis upward).
 pub fn corrected_origin(window: NSRect, screens: &[NSRect]) -> Option<NSPoint> {
     let visible = screens.iter().any(|s| contains_center(s, window));
     if visible {
@@ -29,12 +30,13 @@ pub fn corrected_origin(window: NSRect, screens: &[NSRect]) -> Option<NSPoint> {
     screens.first().map(|main| top_right_origin(window, *main))
 }
 
-/// 왼쪽 위를 고정한 채 크기를 바꾸고, 창 중심이 있던 화면 안으로 밀어 넣는다.
+/// Resizes while anchoring the top-left corner,
+/// then constrains the window to the screen that contained its center.
 pub fn resized_frame(window: NSRect, size: NSSize, screens: &[NSRect]) -> NSRect {
     let top = window.origin.y + window.size.height;
     let mut origin = NSPoint::new(window.origin.x, top - size.height);
     if let Some(s) = screens.iter().find(|s| contains_center(s, window)) {
-        // 화면이 창보다 작으면 왼쪽 아래를 맞춘다.
+        // If the screen is smaller than the window, align to the bottom-left.
         origin.x = origin
             .x
             .min(s.origin.x + s.size.width - size.width)

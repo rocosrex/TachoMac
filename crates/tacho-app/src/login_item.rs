@@ -1,4 +1,4 @@
-//! 로그인 시 자동 실행. 서명된 `.app`으로 실행할 때만 동작한다.
+//! Launch at login. Works only when running from a signed `.app` bundle.
 
 use objc2_service_management::{SMAppService, SMAppServiceStatus};
 
@@ -8,7 +8,7 @@ pub fn is_enabled() -> bool {
     unsafe { SMAppService::mainAppService().status() == SMAppServiceStatus::Enabled }
 }
 
-/// 실패하면 사용자에게 보여줄 메시지를 돌려준다.
+/// Returns a message to show the user if the operation fails.
 pub fn set_enabled(enabled: bool, text: &Text) -> Result<(), String> {
     let service = unsafe { SMAppService::mainAppService() };
     let result = unsafe {

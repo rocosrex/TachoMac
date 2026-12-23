@@ -1,10 +1,11 @@
-//! 측정값을 화면에 표시할 값으로 바꾼다.
+//! Converts raw measurements into values ready to display on screen.
 
 use tacho_metrics::{MemoryUsage, Snapshot};
 
 const GIB: f64 = (1u64 << 30) as f64;
 
-/// 화면에 보이는 메모리 값. 용량은 0.1GB 단위 정수라 표시가 같으면 값도 같다.
+/// Displayed memory value. Capacity is an integer in 0.1 GB units,
+/// so equal display means equal value.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct MemoryReadout {
     pub percent: u8,
@@ -31,7 +32,7 @@ impl MemoryReadout {
     }
 }
 
-/// 화면에 보이는 값. 읽지 못한 항목은 `None`.
+/// Values shown on screen. Items that could not be read are `None`.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Readout {
     pub cpu: Option<u8>,
@@ -64,15 +65,15 @@ pub fn memory_text(memory: Option<MemoryReadout>) -> String {
     )
 }
 
-/// 읽기 실패를 상태가 바뀔 때만 한 번 알린다.
+/// Reports a read failure only once, when the status changes.
 #[derive(Default)]
 pub struct FailureLog {
     failed: [bool; 3],
 }
 
 impl FailureLog {
-    /// 새로 실패한 항목 이름을 돌려준다. `cpu_warming`이면 비교 기준을 만드는
-    /// 중이므로 CPU 값이 없어도 실패가 아니다.
+    /// Returns the names of newly failed items. While `cpu_warming`, the baseline is still being
+    /// established, so a missing CPU value is not a failure.
     pub fn update(&mut self, readout: Readout, cpu_warming: bool) -> Vec<&'static str> {
         let now = [
             ("CPU", readout.cpu.is_none() && !cpu_warming),

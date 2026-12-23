@@ -1,6 +1,7 @@
-//! `NSUserDefaults`에 저장하는 설정. 창 위치도 여기에 저장한다.
+//! Settings stored in `NSUserDefaults`. Window position is also stored here.
 //!
-//! AppKit의 창 위치 자동 저장은 테두리 없는 창을 항상 주 화면으로 옮겨 복원하므로 쓰지 않는다.
+//! AppKit's automatic window position saving always restores borderless windows to the main screen,
+//! so it is not used.
 
 use objc2_foundation::{NSPoint, NSString, NSUserDefaults};
 
@@ -10,7 +11,7 @@ use crate::{
     layout::WidgetLayout,
 };
 
-// 저장된 값이 없으면 `false`이므로, 기본값이 꺼짐이 되도록 이름을 정했다.
+// A missing value reads as `false`, so keys are named to make `false` the default.
 const WIDGET_HIDDEN: &str = "widgetHidden";
 const ALWAYS_ON_TOP: &str = "alwaysOnTop";
 const LAYOUT: &str = "widgetLayout";

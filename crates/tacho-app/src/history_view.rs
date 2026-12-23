@@ -1,4 +1,4 @@
-//! 현재 값과 최근 60초 추이를 세 줄로 보여주는 뷰.
+//! View that shows the current value and 60-second history graph in three rows.
 
 use std::cell::RefCell;
 
@@ -25,7 +25,7 @@ pub struct Ivars {
 }
 
 define_class!(
-    // SAFETY: NSView는 하위 클래스에 추가 요구사항이 없고, Drop을 구현하지 않는다.
+    // SAFETY: NSView has no subclassing requirements, and this type does not implement Drop.
     #[unsafe(super(NSView))]
     #[thread_kind = MainThreadOnly]
     #[ivars = Ivars]
@@ -55,7 +55,8 @@ impl HistoryView {
         unsafe { msg_send![super(this), initWithFrame: NSRect::new(NSPoint::ZERO, size)] }
     }
 
-    /// 값이 같아도 그래프는 매번 왼쪽으로 움직이므로 항상 다시 그린다.
+    /// Always redraws because the graph shifts left on every tick
+    /// even when the values are unchanged.
     pub fn set_data(&self, readout: Readout, history: History) {
         self.ivars().data.replace((readout, history));
         self.setNeedsDisplay(true);
@@ -84,7 +85,7 @@ fn draw_plate(size: NSSize, memory_name: &str) {
         let right = GRAPH_LEFT + GRAPH_WIDTH;
         draw_text_left(name, NSPoint::new(18.0, top + 9.0), 12.0, semibold(), &dim);
 
-        // 100% 점선
+        // 100% dashed line
         let mut x = GRAPH_LEFT;
         while x < right {
             let end = (x + 2.0).min(right);

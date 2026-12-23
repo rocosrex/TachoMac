@@ -18,10 +18,10 @@ use objc2::{MainThreadMarker, runtime::ProtocolObject};
 use objc2_app_kit::{NSApplication, NSApplicationActivationPolicy};
 
 fn main() {
-    let mtm = MainThreadMarker::new().expect("main은 메인 스레드에서 실행된다");
+    let mtm = MainThreadMarker::new().expect("main runs on the main thread");
     let app = NSApplication::sharedApplication(mtm);
     app.setActivationPolicy(NSApplicationActivationPolicy::Accessory);
-    // NSApplication은 델리게이트를 약하게 참조하므로 run이 끝날 때까지 보관한다.
+    // NSApplication holds a weak reference to the delegate, so keep it alive until run() returns.
     let delegate = app::AppDelegate::new(mtm);
     app.setDelegate(Some(ProtocolObject::from_ref(&*delegate)));
     app.run();

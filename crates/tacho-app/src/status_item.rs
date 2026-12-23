@@ -1,4 +1,4 @@
-//! 메뉴바의 두 줄 표시와 메뉴.
+//! Two-line menu bar display and menu.
 
 use std::cell::Cell;
 
@@ -21,11 +21,11 @@ use crate::{
     readout::{MemoryReadout, Readout, memory_text, percent_text},
 };
 
-/// `100%`가 들어가는 고정 폭.
+/// Fixed width that fits `100%`.
 const CELL_WIDTH: f64 = 34.0;
 const HEIGHT: f64 = 22.0;
 
-/// 메뉴에 체크로 보여줄 현재 설정.
+/// Current settings shown with checkmarks in the menu.
 pub struct Checks {
     pub widget: bool,
     pub on_top: bool,
@@ -50,7 +50,7 @@ pub struct StatusItem {
 }
 
 impl StatusItem {
-    /// `target`은 메뉴 동작 선택자를 모두 구현해야 한다.
+    /// `target` must implement all menu action selectors.
     pub fn new(
         mtm: MainThreadMarker,
         target: &AnyObject,
@@ -62,7 +62,7 @@ impl StatusItem {
         let menu = NSMenu::new(mtm);
         menu.setDelegate(Some(delegate));
 
-        // 문구는 `set_text`가 채운다. 동작이 없는 항목은 자동으로 선택 불가가 된다.
+        // Text is populated by `set_text`. Items with no action are automatically disabled.
         let add = |menu: &NSMenu, action: Option<Sel>| {
             let empty = ns_string!("");
             let entry = unsafe {
@@ -214,13 +214,13 @@ fn status_image(readout: Readout) -> Retained<NSImage> {
             left += width;
         }
     });
-    // 템플릿 이미지는 메뉴바 밝기에 맞춰 시스템이 색을 입힌다.
+    // Template images are colorized by the system to match the menu bar brightness.
     image.setTemplate(true);
     image.setAccessibilityDescription(Some(&NSString::from_str(&description)));
     image
 }
 
-/// 전체 용량에만 따라 달라지므로 사용량이 바뀌어도 폭이 흔들리지 않는다.
+/// Depends only on total capacity, so the width does not shift when usage changes.
 fn memory_width(memory: Option<MemoryReadout>) -> f64 {
     match memory {
         Some(m) if m.total_tenths >= 1000 => 80.0,

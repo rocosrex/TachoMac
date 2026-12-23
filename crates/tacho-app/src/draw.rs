@@ -1,4 +1,4 @@
-//! 여러 뷰가 함께 쓰는 그리기 도구.
+//! Drawing utilities shared by multiple views.
 
 use block2::RcBlock;
 use objc2::{
@@ -22,17 +22,17 @@ pub fn line(from: NSPoint, to: NSPoint, width: f64, color: &NSColor) {
     path.stroke();
 }
 
-/// `center`를 중심으로 한 줄을 그린다.
+/// Draws a single line of text centered on `center`.
 pub fn draw_text(text: &str, center: NSPoint, size: f64, weight: NSFontWeight, color: &NSColor) {
     draw_aligned(text, center, 0.5, size, weight, color);
 }
 
-/// 왼쪽 끝이 `left`이고 세로로는 가운데가 되도록 한 줄을 그린다.
+/// Draws a single line of text starting at `left`, vertically centered on it.
 pub fn draw_text_left(text: &str, left: NSPoint, size: f64, weight: NSFontWeight, color: &NSColor) {
     draw_aligned(text, left, 0.0, size, weight, color);
 }
 
-/// `anchor`는 `at`이 글자 폭의 어느 지점인지 나타낸다(0 왼쪽, 0.5 가운데).
+/// `anchor` is the fraction of the text width that `at` refers to (0 = left, 0.5 = center).
 fn draw_aligned(
     text: &str,
     at: NSPoint,
@@ -53,7 +53,8 @@ fn draw_aligned(
     }
 }
 
-/// 바뀌지 않는 배경. AppKit이 화면 배율별 결과를 캐시하므로 `draw`는 배율마다 한 번만 실행된다.
+/// Static background. AppKit caches the result per display scale,
+/// so `draw` runs only once per scale factor.
 pub fn cached_image(size: NSSize, draw: impl Fn() + 'static) -> Retained<NSImage> {
     let block = RcBlock::new(move |_rect: NSRect| {
         draw();
@@ -62,7 +63,7 @@ pub fn cached_image(size: NSSize, draw: impl Fn() + 'static) -> Retained<NSImage
     NSImage::imageWithSize_flipped_drawingHandler(size, true, &block)
 }
 
-/// y축이 아래로 향하는 뷰에 이미지를 채워 그린다.
+/// Fills a view whose y-axis points downward with an image.
 pub fn draw_background(image: &NSImage, bounds: NSRect) {
     unsafe {
         image.drawInRect_fromRect_operation_fraction_respectFlipped_hints(

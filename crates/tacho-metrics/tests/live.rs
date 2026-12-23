@@ -1,4 +1,4 @@
-//! 실제 시스템 값을 읽는다. Apple Silicon Mac에서 실행해야 한다.
+//! Reads live system values. Must be run on an Apple Silicon Mac.
 
 use std::{thread::sleep, time::Duration};
 
@@ -10,17 +10,17 @@ fn reads_live_values_in_range() {
     assert_eq!(
         sampler.sample().cpu_percent,
         None,
-        "첫 측정에는 비교 기준이 없다"
+        "first measurement has no baseline"
     );
 
-    // 간격이 1초보다 짧으면 macOS가 이전 CPU 값을 그대로 돌려줄 수 있다.
+    // If the interval is shorter than 1 second, macOS may return the previous CPU value unchanged.
     sleep(Duration::from_millis(1500));
     let snapshot = sampler.sample();
     println!("{snapshot:?}");
 
     let cpu = snapshot.cpu_percent.expect("CPU");
     let gpu = snapshot.gpu_percent.expect("GPU");
-    let memory = snapshot.memory.expect("메모리");
+    let memory = snapshot.memory.expect("memory");
     assert!((0.0..=100.0).contains(&cpu));
     assert!((0.0..=100.0).contains(&gpu));
     assert!(memory.used_bytes > 0 && memory.used_bytes <= memory.total_bytes);

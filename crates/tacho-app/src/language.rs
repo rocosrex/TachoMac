@@ -1,8 +1,8 @@
-//! 화면 문구와 언어 선택.
+//! Display strings and language selection.
 
 use objc2_foundation::NSLocale;
 
-/// 메뉴에서 고르는 값. 기본은 시스템 언어와 관계없이 영어다.
+/// Value chosen from the menu. The default is English regardless of the system language.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Language {
     #[default]
@@ -15,12 +15,12 @@ pub struct Text {
     pub memory: &'static str,
     pub show_widget: &'static str,
     pub widget_layout: &'static str,
-    /// `WidgetLayout::ALL` 순서.
+    /// In `WidgetLayout::ALL` order.
     pub layouts: [&'static str; 3],
     pub always_on_top: &'static str,
     pub launch_at_login: &'static str,
     pub language: &'static str,
-    /// `Language::ALL` 순서.
+    /// In `Language::ALL` order.
     pub languages: [&'static str; 3],
     pub quit: &'static str,
     pub login_failed: &'static str,
@@ -59,10 +59,10 @@ static KOREAN: Text = Text {
 };
 
 impl Language {
-    /// 순서가 저장 값과 메뉴 태그가 되므로 바꾸지 않는다.
+    /// The order doubles as the stored value and menu tag, so do not reorder.
     pub const ALL: [Self; 3] = [Self::English, Self::Korean, Self::System];
 
-    /// 알 수 없는 값이면 영어를 쓴다.
+    /// Falls back to English for unknown values.
     pub fn from_index(index: isize) -> Self {
         usize::try_from(index)
             .ok()
@@ -86,7 +86,7 @@ impl Language {
     }
 }
 
-/// 지원하지 않는 언어는 영어로 보여준다.
+/// Displays English for unsupported languages.
 fn text_for_locale(locale: &str) -> &'static Text {
     match locale.split(['-', '_']).next() {
         Some("ko") => &KOREAN,

@@ -1,4 +1,4 @@
-//! 앱 델리게이트. 타이머로 측정해 위젯과 메뉴바에 전달한다.
+//! App delegate. Measures on a timer and forwards results to the widget and menu bar.
 
 use std::cell::{Cell, OnceCell, RefCell};
 
@@ -33,7 +33,7 @@ use crate::{
 };
 
 unsafe extern "C-unwind" {
-    /// Foundation의 통합 로그 함수. 바인딩이 제공되지 않아 직접 선언한다.
+    /// Foundation unified-logging function. Declared here because no binding is provided.
     fn NSLog(format: &NSString, ...);
 }
 
@@ -58,7 +58,7 @@ pub struct Ivars {
 }
 
 define_class!(
-    // SAFETY: NSObject는 하위 클래스에 추가 요구사항이 없고, Drop을 구현하지 않는다.
+    // SAFETY: NSObject has no subclassing requirements, and this type does not implement Drop.
     #[unsafe(super(NSObject))]
     #[thread_kind = MainThreadOnly]
     #[ivars = Ivars]
@@ -83,7 +83,7 @@ define_class!(
     unsafe impl NSWindowDelegate for AppDelegate {
         #[unsafe(method(windowDidMove:))]
         fn window_moved(&self, _: &NSNotification) {
-            // 실행 중 복원하는 동안에는 `ui`가 아직 없어 저장하지 않는다.
+            // During restoration at launch, `ui` does not exist yet, so nothing is saved.
             if let Some(ui) = self.ivars().ui.get() {
                 settings::set_widget_origin(ui.panel.origin());
             }
@@ -98,7 +98,7 @@ define_class!(
     unsafe impl NSMenuDelegate for AppDelegate {
         #[unsafe(method(menuNeedsUpdate:))]
         fn menu_needs_update(&self, _: &NSMenu) {
-            // 자동 실행은 시스템 설정에서도 바뀔 수 있어 열 때마다 확인한다.
+            // Launch-at-login can change via System Settings, so check every time the menu opens.
             self.refresh_checks();
             self.refresh_menu_bar();
         }
@@ -191,7 +191,10 @@ impl AppDelegate {
     }
 
     fn ui(&self) -> &Ui {
-        self.ivars().ui.get().expect("실행이 끝난 뒤에만 호출된다")
+        self.ivars()
+            .ui
+            .get()
+            .expect("called only after launch completes")
     }
 
     fn launch(&self) {
@@ -213,7 +216,10 @@ impl AppDelegate {
         };
         ui.panel.set_always_on_top(settings::always_on_top());
         ui.panel.set_visible(settings::widget_visible());
-        assert!(self.ivars().ui.set(ui).is_ok(), "launch는 한 번만 호출된다");
+        assert!(
+            self.ivars().ui.set(ui).is_ok(),
+            "launch is called only once"
+        );
 
         self.observe_power();
         self.start();
@@ -250,7 +256,7 @@ impl AppDelegate {
         self.ivars().sampler.borrow_mut().reset();
         self.ivars().cpu_warming.set(true);
         self.ivars().menu_bar.borrow_mut().restart();
-        // 멈춘 동안의 공백을 이어진 것처럼 그리지 않도록 기록을 비운다.
+        // Clear the history so gaps while paused are not drawn as continuous data.
         self.ivars().history.borrow_mut().clear();
         self.update();
 
@@ -264,7 +270,7 @@ impl AppDelegate {
             )
         };
         timer.setTolerance(TOLERANCE_SECONDS);
-        // common 모드여야 메뉴가 열려 있는 동안에도 갱신된다.
+        // common mode is required so updates fire even while the menu is open.
         unsafe { NSRunLoop::currentRunLoop().addTimer_forMode(&timer, NSRunLoopCommonModes) };
         self.ivars().timer.replace(Some(timer));
     }
@@ -295,12 +301,12 @@ impl AppDelegate {
         self.refresh_panel();
     }
 
-    /// 현재 모양과 언어로 위젯을 다시 만든다.
+    /// Rebuilds the widget with the current layout and language.
     fn rebuild_panel(&self) {
         let panel = &self.ui().panel;
         let text = settings::language().text();
         panel.set_layout(self.mtm(), settings::layout(), text);
-        // 크기가 바뀌며 옮겨진 경우에는 `windowDidMove:`가 오지 않는다.
+        // `windowDidMove:` is not sent when the window moves as a side effect of resizing.
         settings::set_widget_origin(panel.origin());
         self.refresh_panel();
     }
@@ -309,7 +315,7 @@ impl AppDelegate {
         self.ui().status.show(self.mtm(), self.ivars().latest.get());
     }
 
-    /// 가려져 있으면 건너뛰고, 다시 보일 때 최신 값으로 그린다.
+    /// Skips drawing when occluded; redraws with the latest values when visible again.
     fn refresh_panel(&self) {
         if let Some(ui) = self.ivars().ui.get()
             && ui.panel.is_exposed()

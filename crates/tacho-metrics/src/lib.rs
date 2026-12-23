@@ -1,4 +1,4 @@
-//! Mac의 CPU, GPU, 메모리 사용량 측정.
+//! Measures CPU, GPU, and memory usage on Mac.
 
 mod calc;
 mod sys;
@@ -17,7 +17,7 @@ impl MemoryUsage {
     }
 }
 
-/// 읽지 못한 항목은 `None`이다.
+/// Items that could not be read are `None`.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Snapshot {
     pub cpu_percent: Option<f32>,
@@ -49,7 +49,7 @@ impl Sampler {
         }
     }
 
-    /// 잠자기에서 깨어난 뒤 CPU 비교 기준을 버린다.
+    /// Discards the CPU baseline after waking from sleep.
     pub fn reset(&mut self) {
         self.last_ticks = None;
     }
@@ -66,7 +66,7 @@ impl Sampler {
         }
         let value = self.gpu.as_ref()?.utilization();
         if value.is_none() {
-            // 다음 주기에 서비스를 다시 찾는다.
+            // Look up the service again on the next cycle.
             self.gpu = None;
         }
         value.map(calc::clamp_percent)
