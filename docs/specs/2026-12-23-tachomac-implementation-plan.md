@@ -1,56 +1,60 @@
 # TachoMac Implementation Plan
 
+English | [한국어](2026-12-23-tachomac-implementation-plan.ko.md)
+
+> **Historical document.** This is the plan for the first version. The code has changed since then (widget layouts, menu bar cadence, position saving), so refer to the source and the [design document](2026-12-23-tachomac-design.md) for current behavior.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Mac의 CPU, GPU, 메모리 사용량을 계기판 모양의 플로팅 위젯과 메뉴바에 2초 간격으로 표시하는 저부하 상주 앱을 만든다.
+**Goal:** Build a low-overhead resident app that displays CPU, GPU, and memory usage on a floating instrument-cluster widget and in the menu bar, updated every 2 seconds.
 
-**Architecture:** UI에 의존하지 않는 측정 크레이트 `tacho-metrics`와 AppKit 앱 크레이트 `tacho-app`으로 나눈다. 앱 델리게이트의 타이머가 측정값을 정수 퍼센트(`Readout`)로 바꿔 위젯과 메뉴바에 전달하고, 각 뷰는 값이 바뀐 경우에만 다시 그린다.
+**Architecture:** Split into a UI-independent metrics crate `tacho-metrics` and an AppKit app crate `tacho-app`. The app delegate's timer converts sampled values into integer percentages (`Readout`) and delivers them to the widget and the menu bar; each view redraws only when its value changes.
 
-**Tech Stack:** Rust 1.94 (edition 2024), `objc2` 0.6 / `objc2-*` 0.3 프레임워크 바인딩, `libc`, macOS 27 SDK
+**Tech Stack:** Rust 1.94 (edition 2024), `objc2` 0.6 / `objc2-*` 0.3 framework bindings, `libc`, macOS 27 SDK
 
 **Spec:** `docs/specs/2026-12-23-tachomac-design.md`
 
 ---
 
-## 시작하기 전에
+## Before You Start
 
-- 모든 명령은 저장소 루트(`~/Rocos/internal/TachoMac`)에서 실행한다.
-- `main`에서 직접 작업하지 않는다. 먼저 `git switch -c feat/tachomac-app`을 실행한다.
-- 이 문서의 코드는 macOS 27.3, M4 Pro에서 컴파일과 테스트를 확인했다. 그대로 옮긴 뒤 각 단계의 결과를 확인한다.
-- Task 3~6에서는 아직 연결되지 않은 코드 때문에 `dead_code` 경고가 나온다. Task 7에서 모두 사라져야 한다.
+- Run all commands from the repository root (`~/Rocos/internal/TachoMac`).
+- Do not work directly on `main`. Run `git switch -c feat/tachomac-app` first.
+- All code in this document has been compiled and tested on macOS 27.3, M4 Pro. Copy it verbatim, then verify the result of each step.
+- Tasks 3–6 produce `dead_code` warnings for code not yet wired up. All warnings must be gone by Task 7.
 
-## 파일 구조
+## File Structure
 
-| 파일 | 역할 |
+| File | Role |
 |---|---|
-| `Cargo.toml` | 워크스페이스와 릴리스 프로필 |
-| `crates/tacho-metrics/src/calc.rs` | 사용률 계산(순수 함수) |
-| `crates/tacho-metrics/src/sys.rs` | Mach, sysctl, IOKit 호출. `unsafe` 격리 |
-| `crates/tacho-metrics/src/lib.rs` | 공개 API: `Sampler`, `Snapshot`, `MemoryUsage` |
-| `crates/tacho-metrics/tests/live.rs` | 실제 시스템 통합 테스트 |
-| `crates/tacho-app/src/readout.rs` | 표시 값과 문자열, 실패 기록 판정 |
-| `crates/tacho-app/src/geometry.rs` | 바늘 각도, 창 위치 보정 |
-| `crates/tacho-app/src/power.rs` | 잠자기·화면 꺼짐 상태 |
-| `crates/tacho-app/src/gauge.rs` | 계기 뷰 |
-| `crates/tacho-app/src/panel.rs` | 플로팅 창 |
-| `crates/tacho-app/src/status_item.rs` | 메뉴바 이미지와 메뉴 |
-| `crates/tacho-app/src/settings.rs` | 설정 저장 |
-| `crates/tacho-app/src/login_item.rs` | 로그인 시 자동 실행 |
-| `crates/tacho-app/src/app.rs` | 타이머, 이벤트, 모듈 연결 |
-| `crates/tacho-app/src/main.rs` | 진입점 |
-| `packaging/Info.plist`, `scripts/bundle.sh` | `.app` 생성과 서명 |
+| `Cargo.toml` | Workspace and release profile |
+| `crates/tacho-metrics/src/calc.rs` | Usage calculations (pure functions) |
+| `crates/tacho-metrics/src/sys.rs` | Mach, sysctl, IOKit calls. `unsafe` isolated here |
+| `crates/tacho-metrics/src/lib.rs` | Public API: `Sampler`, `Snapshot`, `MemoryUsage` |
+| `crates/tacho-metrics/tests/live.rs` | Live system integration tests |
+| `crates/tacho-app/src/readout.rs` | Display values, strings, and failure-record judgment |
+| `crates/tacho-app/src/geometry.rs` | Needle angle, window position clamping |
+| `crates/tacho-app/src/power.rs` | Sleep and display-off state |
+| `crates/tacho-app/src/gauge.rs` | Gauge view |
+| `crates/tacho-app/src/panel.rs` | Floating window |
+| `crates/tacho-app/src/status_item.rs` | Menu bar image and menu |
+| `crates/tacho-app/src/settings.rs` | Settings persistence |
+| `crates/tacho-app/src/login_item.rs` | Launch at login |
+| `crates/tacho-app/src/app.rs` | Timer, events, module wiring |
+| `crates/tacho-app/src/main.rs` | Entry point |
+| `packaging/Info.plist`, `scripts/bundle.sh` | `.app` bundle creation and signing |
 
 ---
 
-### Task 1: 워크스페이스와 사용률 계산
+### Task 1: Workspace and Usage Calculations
 
 **Files:**
 - Create: `Cargo.toml`, `crates/tacho-metrics/Cargo.toml`, `crates/tacho-metrics/src/lib.rs`
 - Create + Test: `crates/tacho-metrics/src/calc.rs`
 
-- [ ] **Step 1: 워크스페이스 만들기**
+- [ ] **Step 1: Create the workspace**
 
-앱 크레이트는 Task 3에서 추가한다.
+The app crate is added in Task 3.
 
 `Cargo.toml`:
 
@@ -91,9 +95,9 @@ objc2-io-kit = "0.3.2"
 mod calc;
 ````
 
-- [ ] **Step 2: 실패하는 테스트 작성**
+- [ ] **Step 2: Write failing tests**
 
-파일에 테스트 모듈만 먼저 넣는다.
+Put only the test module in the file first.
 
 `crates/tacho-metrics/src/calc.rs`:
 
@@ -166,14 +170,14 @@ mod tests {
 }
 ````
 
-- [ ] **Step 3: 실패 확인**
+- [ ] **Step 3: Confirm failure**
 
 Run: `cargo test -p tacho-metrics`
-Expected: 정의되지 않은 함수·타입 때문에 컴파일 실패(`error[E0425]`, `error[E0433]` 등)
+Expected: Compile failure due to undefined functions/types (`error[E0425]`, `error[E0433]`, etc.)
 
-- [ ] **Step 4: 구현**
+- [ ] **Step 4: Implement**
 
-같은 파일의 테스트 모듈 **위에** 추가한다.
+Add this **above** the test module in the same file.
 
 `crates/tacho-metrics/src/calc.rs`:
 
@@ -216,26 +220,26 @@ pub fn clamp_percent(value: f64) -> f32 {
 }
 ````
 
-- [ ] **Step 5: 통과 확인**
+- [ ] **Step 5: Confirm passing**
 
 Run: `cargo test -p tacho-metrics`
 Expected: `7 passed; 0 failed`
 
-- [ ] **Step 6: 커밋**
+- [ ] **Step 6: Commit**
 
 ```bash
 git add Cargo.toml Cargo.lock crates
 git commit -m "feat: add usage calculations" -m "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>"
 ```
 
-### Task 2: 시스템 측정
+### Task 2: System Sampling
 
 **Files:**
 - Create: `crates/tacho-metrics/src/sys.rs`
-- Modify: `crates/tacho-metrics/src/lib.rs` (전체 교체)
+- Modify: `crates/tacho-metrics/src/lib.rs` (replace entirely)
 - Test: `crates/tacho-metrics/tests/live.rs`
 
-- [ ] **Step 1: 실패하는 통합 테스트 작성**
+- [ ] **Step 1: Write failing integration tests**
 
 `crates/tacho-metrics/tests/live.rs`:
 
@@ -276,12 +280,12 @@ fn reset_discards_cpu_baseline() {
 }
 ````
 
-- [ ] **Step 2: 실패 확인**
+- [ ] **Step 2: Confirm failure**
 
 Run: `cargo test -p tacho-metrics --test live`
-Expected: `unresolved import tacho_metrics::Sampler` 컴파일 실패
+Expected: Compile failure — `unresolved import tacho_metrics::Sampler`
 
-- [ ] **Step 3: 시스템 호출 구현**
+- [ ] **Step 3: Implement system calls**
 
 `crates/tacho-metrics/src/sys.rs`:
 
@@ -395,7 +399,7 @@ impl Drop for Gpu {
 }
 ````
 
-- [ ] **Step 4: 공개 API 구현**
+- [ ] **Step 4: Implement the public API**
 
 `crates/tacho-metrics/src/lib.rs`:
 
@@ -483,28 +487,28 @@ impl Sampler {
 }
 ````
 
-- [ ] **Step 5: 통과 확인**
+- [ ] **Step 5: Confirm passing**
 
 Run: `cargo test -p tacho-metrics -- --nocapture`
-Expected: 단위 테스트 7개와 통합 테스트 2개 통과. 출력된 `Snapshot`의 세 값이 모두 `Some`
+Expected: 7 unit tests and 2 integration tests pass. All three values in the printed `Snapshot` are `Some`.
 
-- [ ] **Step 6: 커밋**
+- [ ] **Step 6: Commit**
 
 ```bash
 git add Cargo.lock crates
 git commit -m "feat: sample CPU, GPU and memory usage" -m "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>"
 ```
 
-### Task 3: 앱 크레이트와 표시 값
+### Task 3: App Crate and Display Values
 
 **Files:**
 - Modify: `Cargo.toml`
 - Create: `crates/tacho-app/Cargo.toml`, `crates/tacho-app/src/main.rs`
 - Create + Test: `crates/tacho-app/src/readout.rs`
 
-- [ ] **Step 1: 앱 크레이트 추가**
+- [ ] **Step 1: Add the app crate**
 
-`Cargo.toml`의 `members`를 다음으로 바꾼다.
+Replace the `members` list in `Cargo.toml` with the following.
 
 ```toml
 members = ["crates/tacho-metrics", "crates/tacho-app"]
@@ -541,9 +545,9 @@ mod readout;
 fn main() {}
 ````
 
-- [ ] **Step 2: 실패하는 테스트 작성**
+- [ ] **Step 2: Write failing tests**
 
-파일에 테스트 모듈만 먼저 넣는다.
+Put only the test module in the file first.
 
 `crates/tacho-app/src/readout.rs`:
 
@@ -615,14 +619,14 @@ mod tests {
 }
 ````
 
-- [ ] **Step 3: 실패 확인**
+- [ ] **Step 3: Confirm failure**
 
 Run: `cargo test -p tacho-app readout`
-Expected: 정의되지 않은 함수·타입 때문에 컴파일 실패(`error[E0425]`, `error[E0433]` 등)
+Expected: Compile failure due to undefined functions/types (`error[E0425]`, `error[E0433]`, etc.)
 
-- [ ] **Step 4: 구현**
+- [ ] **Step 4: Implement**
 
-같은 파일의 테스트 모듈 **위에** 추가한다.
+Add this **above** the test module in the same file.
 
 `crates/tacho-app/src/readout.rs`:
 
@@ -694,25 +698,25 @@ impl FailureLog {
 }
 ````
 
-- [ ] **Step 5: 통과 확인**
+- [ ] **Step 5: Confirm passing**
 
 Run: `cargo test -p tacho-app readout`
 Expected: `5 passed; 0 failed`
 
-- [ ] **Step 6: 커밋**
+- [ ] **Step 6: Commit**
 
 ```bash
 git add Cargo.toml Cargo.lock crates
 git commit -m "feat: add display readout" -m "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>"
 ```
 
-### Task 4: 각도, 창 위치, 전원 상태
+### Task 4: Angles, Window Position, and Power State
 
 **Files:**
 - Modify: `crates/tacho-app/src/main.rs`
 - Create + Test: `crates/tacho-app/src/geometry.rs`, `crates/tacho-app/src/power.rs`
 
-- [ ] **Step 1: geometry 모듈 등록**
+- [ ] **Step 1: Register the geometry module**
 
 `crates/tacho-app/src/main.rs`:
 
@@ -723,9 +727,9 @@ mod readout;
 fn main() {}
 ````
 
-- [ ] **Step 2: 실패하는 테스트 작성**
+- [ ] **Step 2: Write failing tests**
 
-파일에 테스트 모듈만 먼저 넣는다.
+Put only the test module in the file first.
 
 `crates/tacho-app/src/geometry.rs`:
 
@@ -786,14 +790,14 @@ mod tests {
 }
 ````
 
-- [ ] **Step 3: 실패 확인**
+- [ ] **Step 3: Confirm failure**
 
 Run: `cargo test -p tacho-app geometry`
-Expected: 정의되지 않은 함수·타입 때문에 컴파일 실패(`error[E0425]`, `error[E0433]` 등)
+Expected: Compile failure due to undefined functions/types (`error[E0425]`, `error[E0433]`, etc.)
 
-- [ ] **Step 4: 구현**
+- [ ] **Step 4: Implement**
 
-같은 파일의 테스트 모듈 **위에** 추가한다.
+Add this **above** the test module in the same file.
 
 `crates/tacho-app/src/geometry.rs`:
 
@@ -842,12 +846,12 @@ pub fn top_right_origin(window: NSRect, screen: NSRect) -> NSPoint {
 }
 ````
 
-- [ ] **Step 5: 통과 확인**
+- [ ] **Step 5: Confirm passing**
 
 Run: `cargo test -p tacho-app geometry`
 Expected: `6 passed; 0 failed`
 
-- [ ] **Step 6: power 모듈 등록**
+- [ ] **Step 6: Register the power module**
 
 `crates/tacho-app/src/main.rs`:
 
@@ -859,9 +863,9 @@ mod readout;
 fn main() {}
 ````
 
-- [ ] **Step 7: 실패하는 테스트 작성**
+- [ ] **Step 7: Write failing tests**
 
-파일에 테스트 모듈만 먼저 넣는다.
+Put only the test module in the file first.
 
 `crates/tacho-app/src/power.rs`:
 
@@ -881,14 +885,14 @@ mod tests {
 }
 ````
 
-- [ ] **Step 8: 실패 확인**
+- [ ] **Step 8: Confirm failure**
 
 Run: `cargo test -p tacho-app power`
-Expected: 정의되지 않은 함수·타입 때문에 컴파일 실패(`error[E0425]`, `error[E0433]` 등)
+Expected: Compile failure due to undefined functions/types (`error[E0425]`, `error[E0433]`, etc.)
 
-- [ ] **Step 9: 구현**
+- [ ] **Step 9: Implement**
 
-같은 파일의 테스트 모듈 **위에** 추가한다.
+Add this **above** the test module in the same file.
 
 `crates/tacho-app/src/power.rs`:
 
@@ -923,29 +927,29 @@ impl PowerState {
 }
 ````
 
-- [ ] **Step 10: 통과 확인**
+- [ ] **Step 10: Confirm passing**
 
 Run: `cargo test -p tacho-app power`
 Expected: `1 passed; 0 failed`
 
-- [ ] **Step 11: 커밋**
+- [ ] **Step 11: Commit**
 
 ```bash
 git add crates
 git commit -m "feat: add gauge geometry and power state" -m "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>"
 ```
 
-### Task 5: 계기 뷰와 플로팅 창
+### Task 5: Gauge View and Floating Window
 
-화면 코드는 단위 테스트 대신 컴파일로 확인하고, Task 7에서 실행해 눈으로 검증한다.
+UI code is verified by compilation rather than unit tests, and visually confirmed by running the app in Task 7.
 
 **Files:**
 - Create: `crates/tacho-app/src/gauge.rs`, `crates/tacho-app/src/panel.rs`
 - Modify: `crates/tacho-app/src/main.rs`
 
-- [ ] **Step 1: 계기 뷰 구현**
+- [ ] **Step 1: Implement the gauge view**
 
-눈금판은 `NSImage`의 그리기 블록으로 만든다. AppKit이 화면 배율별로 결과를 캐시한다.
+The dial face is built with an `NSImage` drawing block; AppKit caches the result per display scale factor.
 
 `crates/tacho-app/src/gauge.rs`:
 
@@ -1239,7 +1243,7 @@ fn rgb(hex: u32) -> Retained<NSColor> {
 }
 ````
 
-- [ ] **Step 2: 플로팅 창 구현**
+- [ ] **Step 2: Implement the floating window**
 
 `crates/tacho-app/src/panel.rs`:
 
@@ -1377,7 +1381,7 @@ fn screens(mtm: MainThreadMarker) -> Vec<NSRect> {
 }
 ````
 
-- [ ] **Step 3: 모듈 등록**
+- [ ] **Step 3: Register modules**
 
 `crates/tacho-app/src/main.rs`:
 
@@ -1391,25 +1395,25 @@ mod readout;
 fn main() {}
 ````
 
-- [ ] **Step 4: 컴파일 확인**
+- [ ] **Step 4: Confirm compilation**
 
 Run: `cargo check -p tacho-app`
-Expected: 오류 없음 (`dead_code` 경고는 정상)
+Expected: No errors (`dead_code` warnings are expected)
 
-- [ ] **Step 5: 커밋**
+- [ ] **Step 5: Commit**
 
 ```bash
 git add crates
 git commit -m "feat: add gauge view and floating panel" -m "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>"
 ```
 
-### Task 6: 메뉴바, 설정, 자동 실행
+### Task 6: Menu Bar, Settings, and Launch at Login
 
 **Files:**
 - Create: `crates/tacho-app/src/status_item.rs`, `crates/tacho-app/src/settings.rs`, `crates/tacho-app/src/login_item.rs`
 - Modify: `crates/tacho-app/src/main.rs`
 
-- [ ] **Step 1: 메뉴바 항목 구현**
+- [ ] **Step 1: Implement the menu bar item**
 
 `crates/tacho-app/src/status_item.rs`:
 
@@ -1557,7 +1561,7 @@ fn status_image(readout: Readout) -> Retained<NSImage> {
 }
 ````
 
-- [ ] **Step 2: 설정 저장 구현**
+- [ ] **Step 2: Implement settings persistence**
 
 `crates/tacho-app/src/settings.rs`:
 
@@ -1595,7 +1599,7 @@ fn set(key: &str, value: bool) {
 }
 ````
 
-- [ ] **Step 3: 자동 실행 구현**
+- [ ] **Step 3: Implement launch at login**
 
 `crates/tacho-app/src/login_item.rs`:
 
@@ -1627,7 +1631,7 @@ pub fn set_enabled(enabled: bool) -> Result<(), String> {
 }
 ````
 
-- [ ] **Step 4: 모듈 등록**
+- [ ] **Step 4: Register modules**
 
 `crates/tacho-app/src/main.rs`:
 
@@ -1644,25 +1648,25 @@ mod status_item;
 fn main() {}
 ````
 
-- [ ] **Step 5: 컴파일 확인**
+- [ ] **Step 5: Confirm compilation**
 
 Run: `cargo check -p tacho-app`
-Expected: 오류 없음 (`dead_code` 경고는 정상)
+Expected: No errors (`dead_code` warnings are expected)
 
-- [ ] **Step 6: 커밋**
+- [ ] **Step 6: Commit**
 
 ```bash
 git add crates
 git commit -m "feat: add menu bar item and settings" -m "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>"
 ```
 
-### Task 7: 앱 연결
+### Task 7: Wire Up the App
 
 **Files:**
 - Create: `crates/tacho-app/src/app.rs`
-- Modify: `crates/tacho-app/src/main.rs` (전체 교체)
+- Modify: `crates/tacho-app/src/main.rs` (replace entirely)
 
-- [ ] **Step 1: 앱 델리게이트 구현**
+- [ ] **Step 1: Implement the app delegate**
 
 `crates/tacho-app/src/app.rs`:
 
@@ -1944,7 +1948,7 @@ impl AppDelegate {
 }
 ````
 
-- [ ] **Step 2: 진입점 구현**
+- [ ] **Step 2: Implement the entry point**
 
 `crates/tacho-app/src/main.rs`:
 
@@ -1973,7 +1977,7 @@ fn main() {
 }
 ````
 
-- [ ] **Step 3: 전체 검사**
+- [ ] **Step 3: Full check**
 
 ```bash
 cargo fmt --check
@@ -1981,31 +1985,31 @@ cargo clippy --all-targets -- -D warnings
 cargo test
 ```
 
-Expected: 형식 차이와 경고 없음. 테스트 21개 통과(앱 12, 측정 7, 통합 2)
+Expected: No formatting differences or warnings. 21 tests pass (app 12, metrics 7, integration 2).
 
-- [ ] **Step 4: 실행 확인**
+- [ ] **Step 4: Confirm runtime behavior**
 
-Run: `cargo run --release -p tacho-app` (끝낼 때는 메뉴의 `TachoMac 종료`)
+Run: `cargo run --release -p tacho-app` (quit via `TachoMac 종료` (Quit TachoMac) in the menu)
 
 Expected:
-- 주 화면 오른쪽 위에 계기 3개가 나타나고 2초마다 값이 바뀐다. 바탕화면 높이이므로 다른 창을 치워야 보인다.
-- CPU는 처음 2초 동안 `--`로 표시되고 바늘이 없다.
-- 메뉴바에 두 줄 표시가 나타나고, 메뉴에 메모리 용량이 보인다.
-- Dock 아이콘이 없다.
+- Three gauges appear in the top-right corner of the main screen and update every 2 seconds. They sit at desktop level, so other windows must be moved aside to see them.
+- CPU shows `--` for the first 2 seconds with no needle.
+- A two-line readout appears in the menu bar and the menu shows the total memory capacity.
+- No Dock icon.
 
-- [ ] **Step 5: 커밋**
+- [ ] **Step 5: Commit**
 
 ```bash
 git add crates
 git commit -m "feat: wire up TachoMac app" -m "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>"
 ```
 
-### Task 8: `.app` 생성과 서명
+### Task 8: Bundle Creation and Signing
 
 **Files:**
 - Create: `packaging/Info.plist`, `scripts/bundle.sh`
 
-- [ ] **Step 1: 번들 정보 작성**
+- [ ] **Step 1: Write bundle info**
 
 `packaging/Info.plist`:
 
@@ -2036,7 +2040,7 @@ git commit -m "feat: wire up TachoMac app" -m "Co-Authored-By: Claude Opus 5.6 <
 </plist>
 ````
 
-- [ ] **Step 2: 빌드 스크립트 작성**
+- [ ] **Step 2: Write the build script**
 
 `scripts/bundle.sh`:
 
@@ -2061,7 +2065,7 @@ codesign --verify --strict "$app"
 echo "완료: $app (서명: ${identity:-ad-hoc})"
 ````
 
-- [ ] **Step 3: 번들 만들기**
+- [ ] **Step 3: Build the bundle**
 
 ```bash
 chmod +x scripts/bundle.sh
@@ -2069,56 +2073,56 @@ scripts/bundle.sh
 plutil -lint dist/TachoMac.app/Contents/Info.plist
 ```
 
-Expected: `완료: dist/TachoMac.app (서명: ...)`와 `OK`. 처음에는 키체인 접근 허용 창이 뜰 수 있다.
+Expected: `완료: dist/TachoMac.app (서명: ...)` (done) and `OK`. A keychain access dialog may appear on first run.
 
-- [ ] **Step 4: 번들 실행**
+- [ ] **Step 4: Run the bundle**
 
 Run: `open dist/TachoMac.app`
-Expected: Task 7과 같은 화면
+Expected: Same behavior as Task 7.
 
-- [ ] **Step 5: 커밋**
+- [ ] **Step 5: Commit**
 
 ```bash
 git add packaging scripts
 git commit -m "build: add app bundle script" -m "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>"
 ```
 
-### Task 9: 실제 동작과 자원 사용량 검증
+### Task 9: Runtime Behavior and Resource Usage Verification
 
 **Files:**
 - Modify: `STATUS.md`
 
-`dist/TachoMac.app`을 실행한 상태에서 진행한다. 실패한 항목은 원인을 고친 뒤 다시 확인한다.
+Proceed with `dist/TachoMac.app` running. Fix any failing item and re-verify.
 
-- [ ] **Step 1: 측정값 비교**
+- [ ] **Step 1: Verify readings**
 
-활성 상태 보기를 열고 비교한다.
+Open Activity Monitor and compare values.
 
-- CPU: `yes > /dev/null & LOAD=$!; sleep 20; kill $LOAD` 실행 중 CPU 값이 오르고, 끝나면 내려간다.
-- GPU: 브라우저에서 WebGL 데모를 열면 GPU 값이 오른다. 활성 상태 보기의 `윈도우 > GPU 기록`과 추세가 같다.
-- 메모리: 메뉴의 사용량을 `사용된 메모리`와 비교한다. 전체 용량의 5%p보다 크게 다르면 `calc::used_bytes`를 재검토한다.
+- CPU: While running `yes > /dev/null & LOAD=$!; sleep 20; kill $LOAD`, the CPU value rises and drops when done.
+- GPU: Opening a WebGL demo in a browser raises the GPU value. The trend matches Activity Monitor's Window > GPU History.
+- Memory: Compare the menu readout with Activity Monitor's "Memory Used." If they differ by more than 5 percentage points of total capacity, review `calc::used_bytes`.
 
-- [ ] **Step 2: 창 동작 확인**
+- [ ] **Step 2: Verify window behavior**
 
-- 계기를 드래그해 옮기고 종료 후 다시 실행하면 같은 위치에 나타난다.
-- `항상 위에 표시`를 켜면 다른 창 위에, 끄면 뒤에 놓인다.
-- `위젯 보이기`를 끄고 재실행해도 숨겨져 있고, 메뉴바 값은 계속 바뀐다.
-- 다른 데스크탑(Space)으로 이동해도 보인다.
-- 외부 모니터에 둔 뒤 모니터를 분리하면 남은 화면에 나타난다.
-- 다른 창으로 완전히 가렸다가 치우면 최신 값이 바로 보인다.
+- Drag the instrument cluster to a new position; after quitting and relaunching it should appear at the same position.
+- Enabling `항상 위에 표시` (Always on top) places the widget above other windows; disabling it places it behind.
+- Disabling `위젯 보이기` (Show widget) persists across relaunches; the menu bar values continue to update.
+- The widget remains visible when switching to another desktop (Space).
+- If placed on an external monitor and that monitor is disconnected, the widget reappears on the remaining screen.
+- After being completely covered by another window and then uncovered, the widget immediately shows the latest values.
 
-- [ ] **Step 3: 잠자기 복귀 확인**
+- [ ] **Step 3: Verify wake from sleep**
 
-Run: `pmset displaysleepnow` 후 10초 뒤 화면을 깨운다.
-Expected: CPU가 한 번 `--`로 보인 뒤 약 2초 후 정상 값으로 돌아온다.
+Run: `pmset displaysleepnow`, then wake the display after 10 seconds.
+Expected: CPU shows `--` once and then returns to a normal value within about 2 seconds.
 
-- [ ] **Step 4: 자동 실행 확인**
+- [ ] **Step 4: Verify launch at login**
 
-앱을 `/Applications`로 복사해 실행하고 `로그인 시 자동 실행`을 켠다. 시스템 설정 > 일반 > 로그인 항목에 TachoMac이 나타나는지 확인하고, 끄면 사라지는지 확인한다.
+Copy the app to `/Applications`, run it, and enable `로그인 시 자동 실행` (Launch at login). Verify TachoMac appears under System Settings > General > Login Items, and disappears when the toggle is disabled.
 
-- [ ] **Step 5: 자원 사용량 10분 측정**
+- [ ] **Step 5: 10-minute resource usage measurement**
 
-위젯이 보이는 상태에서 실행한다. 목표가 10분 평균이므로 줄이지 않는다.
+Run with the widget visible. The goal is a 10-minute average, so do not shorten the measurement.
 
 ```bash
 PID=$(pgrep -x TachoMac)
@@ -2126,11 +2130,11 @@ ps -o time= -p "$PID"; sleep 600; ps -o time= -p "$PID"
 footprint "$PID" | grep phys_footprint
 ```
 
-Expected: 두 CPU 시간의 차이가 3.0초 이하(600초의 0.5%), `phys_footprint`가 50MB 이하
+Expected: The difference between the two CPU times is ≤ 3.0 s (0.5% of 600 s); `phys_footprint` is ≤ 50 MB.
 
-- [ ] **Step 6: 상태 갱신과 커밋**
+- [ ] **Step 6: Update status and commit**
 
-`STATUS.md`의 `상태`를 `운영중`으로 바꾸고, `비고`에 Step 5의 측정값과 날짜를 적는다.
+In `STATUS.md`, change the `상태` (Status) field to `운영중` (Active) and add the Step 5 measurements and date in the `비고` (Notes) field.
 
 ```bash
 git add STATUS.md
