@@ -5,7 +5,7 @@ English | [한국어](README.ko.md)
 A lightweight CPU, GPU and memory monitor for Apple Silicon Macs, written in pure Rust. It draws a floating desktop widget and a compact menu bar readout with native AppKit, without a web view.
 
 <p align="center">
-  <img src="docs/images/cluster.png" width="360" alt="Car instrument cluster layout: a large CPU gauge beside smaller GPU and memory gauges">
+  <img src="docs/images/cluster.png" width="360" alt="Car instrument cluster layout: a large memory gauge beside smaller CPU and GPU gauges">
 </p>
 
 ## Features

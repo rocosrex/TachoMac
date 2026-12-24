@@ -47,7 +47,7 @@ pub const LARGE: Style = Style {
     needle_width: 3.0,
     hub_radius: 7.0,
     value_font: 25.0,
-    value_y: 0.44,
+    value_y: 0.36,
     name_font: 12.0,
     name_y: 0.68,
 };

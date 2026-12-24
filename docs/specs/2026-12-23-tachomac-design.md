@@ -43,14 +43,14 @@ The user selects one of three shapes from the menu. The choice persists across r
 
 | Shape | Size | Layout |
 |---|---|---|
-| Car instrument cluster (default) | 360 × 236 pt | Large CPU gauge on the left; GPU top-right, MEM bottom-right. Transparent background |
+| Car instrument cluster (default) | 360 × 236 pt | Large MEM gauge on the left; CPU top-right, GPU bottom-right. Transparent background |
 | Triple gauges | 420 × 148 pt | Three equal-size gauges arranged horizontally on a rounded panel |
 | Numbers with trend graph | 330 × 260 pt | Current value and 60-second graph per metric. 100% dashed line and 0% solid line shown |
 
 - Changing shape anchors the window's top-left corner; if the window would go off-screen it is nudged back in.
 - The graph line breaks where values are absent; history is cleared when waking from sleep.
 - The dial face spans 0–100 with a 270° rotation range. The 85–100 band is red — decorative only, no alert.
-- The CPU gauge labels every 20 units; secondary gauges show numbers at 0 and 100 only.
+- The large MEM gauge labels every 20 units; secondary gauges show numbers at 0 and 100 only.
 - Each gauge displays its value and name. CPU and GPU show integer percentages.
 - Memory shows used and total capacity, e.g. `17.2 / 24GB`. The needle and graph track the ratio against total capacity.
 - Dark gauge face colors are fixed regardless of system Light/Dark mode.

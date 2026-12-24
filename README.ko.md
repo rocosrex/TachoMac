@@ -5,7 +5,7 @@
 Apple Silicon Mac의 CPU, GPU, 메모리 사용량을 보여주는 가벼운 모니터입니다. 순수 Rust로 만들었고, 웹뷰 없이 네이티브 AppKit으로 바탕화면 위젯과 메뉴바를 그립니다.
 
 <p align="center">
-  <img src="docs/images/cluster.png" width="360" alt="자동차 계기판 모양: 큰 CPU 계기와 작은 GPU, 메모리 계기">
+  <img src="docs/images/cluster.png" width="360" alt="자동차 계기판 모양: 큰 메모리 계기와 작은 CPU, GPU 계기">
 </p>
 
 ## 기능
