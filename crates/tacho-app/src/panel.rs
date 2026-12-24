@@ -152,9 +152,9 @@ fn build_content(
     let frame = NSRect::new(NSPoint::ZERO, layout.size());
     let [cpu, gpu, mem] = match layout {
         WidgetLayout::Cluster => [
-            GaugeView::new(mtm, NSPoint::new(13.0, 9.0), "CPU", LARGE),
-            GaugeView::new(mtm, NSPoint::new(237.0, 120.0), "GPU", SMALL),
-            GaugeView::new(mtm, NSPoint::new(237.0, 6.0), "MEM", SMALL),
+            GaugeView::new(mtm, NSPoint::new(237.0, 120.0), "CPU", SMALL),
+            GaugeView::new(mtm, NSPoint::new(237.0, 6.0), "GPU", SMALL),
+            GaugeView::new(mtm, NSPoint::new(13.0, 9.0), "MEM", LARGE),
         ],
         WidgetLayout::Triple => [("CPU", 12.0), ("GPU", 147.0), ("MEM", 282.0)]
             .map(|(name, x)| GaugeView::new(mtm, NSPoint::new(x, 11.0), name, MEDIUM)),
